@@ -1,0 +1,2 @@
+# Explicit opt-in group. Never grant access to all /dev/input/event* devices.
+KERNEL=="uinput", SUBSYSTEM=="misc", GROUP="mediakiosk-input", MODE="0660", OPTIONS+="static_node=uinput"

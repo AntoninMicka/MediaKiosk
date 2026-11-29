@@ -1,3 +1,4 @@
+import json
 from copy import deepcopy
 from PySide6.QtWidgets import (QDialog,QDialogButtonBox,QVBoxLayout,QHBoxLayout,QFormLayout,
     QWidget,QTabWidget,QListWidget,QListWidgetItem,QPushButton,QLineEdit,QCheckBox,QComboBox,
@@ -18,12 +19,13 @@ class SettingsDialog(QDialog):
         left=QVBoxLayout(); layout.addLayout(left,1)
         self.items=QListWidget(); left.addWidget(self.items)
         self.items.currentRowChanged.connect(self.select)
-        for title,fn in [('Z katalogu',self.add_catalog),('Vlastní URL',self.add_custom),('↑ Nahoru',lambda:self.move(-1)),('↓ Dolů',lambda:self.move(1)),('Odstranit',self.remove)]:
+        for title,fn in [('Z katalogu',self.add_catalog),('Vlastní URL',self.add_custom),('Externí aplikace',self.add_external),('↑ Nahoru',lambda:self.move(-1)),('↓ Dolů',lambda:self.move(1)),('Odstranit',self.remove)]:
             b=QPushButton(title); b.clicked.connect(fn); left.addWidget(b)
         right=QWidget(); form=QFormLayout(right); layout.addWidget(right,2)
         self.name=QLineEdit(); self.url=QLineEdit(); self.icon=QLineEdit()
+        self.executable=QLineEdit(); self.arguments=QLineEdit(); self.arguments.setPlaceholderText('["--argument", "hodnota"]')
         self.enabled=QCheckBox('Zobrazovat v liště'); self.keep=QCheckBox('Ponechat relaci po přepnutí'); self.external=QCheckBox('Povolit přenos na TV')
-        for label,field in [('Název',self.name),('URL',self.url),('Ikona (text/emoji)',self.icon),('',self.enabled),('',self.keep),('',self.external)]: form.addRow(label,field)
+        for label,field in [('Název',self.name),('URL',self.url),('Executable',self.executable),('Argumenty (JSON)',self.arguments),('Ikona (text/emoji)',self.icon),('',self.enabled),('',self.keep),('',self.external)]: form.addRow(label,field)
         self.fields=right
         self.name.textChanged.connect(self.update_item)
         audio=QWidget(); tabs.addTab(audio,'Zvuk'); f=QFormLayout(audio)
@@ -49,6 +51,13 @@ class SettingsDialog(QDialog):
     def commit(self):
         if 0<=self.index<len(self.apps):
             self.apps[self.index].update(name=self.name.text().strip(),url=self.url.text().strip(),icon=self.icon.text(),enabled=self.enabled.isChecked(),keepAlive=self.keep.isChecked(),allowExternalDisplay=self.external.isChecked())
+            if self.apps[self.index]['type']=='external':
+                try:args=json.loads(self.arguments.text())
+                except ValueError:args=None
+                self.apps[self.index].update(executable=self.executable.text().strip(),arguments=args)
+    def add_external(self):
+        self.commit(); a=new_app(); a.update(type='external',name='Externí aplikace',executable='',arguments=[])
+        self.apps.append(a); self.refresh(len(self.apps)-1)
     def refresh(self,index):
         self.loading=True; self.items.clear()
         for a in self.apps: self.items.addItem(a['name'])
@@ -60,6 +69,9 @@ class SettingsDialog(QDialog):
         self.commit(); self.index=i; self.fields.setEnabled(i>=0)
         if i<0:return
         self.loading=True; a=self.apps[i]
+        external=a['type']=='external'
+        self.executable.setEnabled(external); self.arguments.setEnabled(external); self.url.setEnabled(not external)
+        self.executable.setText(a.get('executable','')); self.arguments.setText(json.dumps(a.get('arguments',[]),ensure_ascii=False))
         self.name.setText(a['name']); self.url.setText(a['url']); self.icon.setText(a.get('icon','◎'))
         self.enabled.setChecked(a['enabled']); self.keep.setChecked(a['keepAlive']); self.external.setChecked(a['allowExternalDisplay']); self.loading=False
     def update_item(self,name):

@@ -30,6 +30,17 @@ Akceptační testy (RPi nebo Linux PC; nezaškrtnuté = neověřené):
 
 ## Etapa 2 – virtuální ovladač a externí aplikace
 
+Dodaná implementace pro X11 (praktická akceptace níže zůstává otevřená):
+- [x] `InputManager` s evdev/uinput, vyváženými událostmi a uvolněním při změně cíle/režimu, omezené udev pravidlo `0660` pro samostatnou skupinu.
+- [x] Multimédia, CZ/EN popisky fyzické klávesnice podle uživatelem nastaveného XKB, modifikátory a opakování.
+- [x] Touchpad s relativním pohybem, kliky, držením pro drag a dvouprstým scrollem.
+- [x] Ovladač místo placeholderu při TV; master panel a aplikační lišta zachovány.
+- [x] Externí aplikace v nastavení, validované executable/JSON argumenty, QProcess start/stop/restart a keepAlive.
+- [x] X11 adaptér pro hledání jednoznačného okna podle PID, umístění a ověření aktivního okna před vstupem.
+- [x] 23 unit/offscreen testů; skutečný pomocný proces otestován, fyzická TV a uinput nikoli.
+
+Původní požadavky a jejich otevřená praktická akceptace (zaškrtnout až po ověření):
+
 - [ ] `InputManager`: virtuální vstupní zařízení Linux evdev/uinput. Oddělit oprávnění pomocí cíleného udev pravidla nebo omezené systémové služby; žádný root GUI, žádný world-writable /dev/uinput. Ověřit focus a správné cílové okno.
 - [ ] `MultimediaKeysWidget`: Play/Pause, Stop, Next, Previous, Rewind, FastForward; emitovat odpovídající KEY_* události a key-up + SYN. MPRIS jako volitelný backend pro kompatibilní přehrávače, nikoli náhrada master mixeru.
 - [ ] `VirtualKeyboardWidget`: plná CZ/EN klávesnice, diakritika podle XKB layoutu, čísla, symboly, navigační blok, Esc, Tab, F1–F12, Ctrl/Alt/Shift/Super, AltGr, opakování, kombinace kláves a uvolnění při ztrátě fokusu/ukončení.

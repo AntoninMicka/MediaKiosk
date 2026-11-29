@@ -1,4 +1,4 @@
-# MediaKiosk 0.1.0 – etapa 1
+# MediaKiosk – etapa 2 (implementace pro X11, akceptace otevřena)
 
 Samostatný celoobrazovkový multimediální frontend pro Raspberry Pi 5 (a běžný Linux PC). Python 3 + PySide6 / Qt Widgets. moOde zůstává nezměněné: jeho webové rozhraní je pouze jedna z konfigurovatelných aplikací.
 
@@ -15,7 +15,7 @@ cd MediaKiosk
 Skript pouze instaluje systémové závislosti, nenastavuje autostart, nevypíná stávající lokální prohlížeč ani neupravuje moOde. Balíčky lze nainstalovat i přímo:
 
 ```sh
-sudo apt install python3 python3-pyside6.qtwidgets python3-pyside6.qtwebenginewidgets alsa-utils qt6-wayland
+sudo apt install python3 python3-pyside6.qtwidgets python3-pyside6.qtwebenginewidgets alsa-utils qt6-wayland python3-evdev xdotool wmctrl
 ```
 
 PySide6 QtWebEngineWidgets je v Debianu Trixie dostupný i pro arm64: https://packages.debian.org/trixie/python3-pyside6.qtwebenginewidgets . Instalace na konkrétní verzi moOde / Raspberry Pi OS není laboratorně ověřena.
@@ -36,7 +36,7 @@ V moOde se ujisti, že jeho původní lokální prohlížeč již nezabírá dis
 +-----------------------------------------------+--------+
 |                                               | MASTER |
 | Obsah: webová aplikace                        |   +    |
-| nebo informace o přesunu na TV                | slider |
+| nebo dálkový ovladač pro TV                | slider |
 |                                               |   -    |
 |                                               | Mute   |
 +-----------------------------------------------+--------+
@@ -49,7 +49,7 @@ V moOde se ujisti, že jeho původní lokální prohlížeč již nezabírá dis
 - `TV →` přesune existující obsahový widget do samostatného celoobrazovkového okna na druhém displeji. `← Zpět` ho vrátí. Nejde o zrcadlení ani novou relaci. Výběr aplikace nemění zvolený výstup. Aplikaci bez povolení TV nelze v externím režimu vybrat, dokud uživatel nepřepne zpět.
 - Webový fullscreen nepřepíná fyzický výstup; skryje pouze navigační lištu prohlížeče. Master Volume a aplikační lišta zůstávají na malém displeji.
 - Pokud TV zmizí, compositor odmítne umístění nebo uživatel odstraní všechny dostupné aplikace v nastavení, je bezpečný návrat na lokální obrazovku povolenou výjimkou. Změna nastavení, která zakáže externí výstup právě používané aplikaci, také vyvolá návrat.
-- Ve verzi 0.1 je na malém displeji při přesunu obsahu informační plocha, nikoli hotový dálkový ovladač. Na TV zatím ovládej obsah fyzickou klávesnicí/myší. Virtuální vstup je etapa 2.
+- Při přesunu na TV se na malém displeji zobrazí záložky Multimédia / Klávesnice / Touchpad. Přípravu virtuálního vstupu a omezení viz níže.
 
 ## Nastavení zvuku (důležité)
 
@@ -83,7 +83,7 @@ Oba výstupy musí být povolené v režimu rozšířené plochy. Na Waylandu je
 
 ## Webové služby a relace
 
-Každá aktivovaná aplikace má vlastní `QWebEngineView` s vlastním stavem stránky; sdílí perzistentní profil pro přihlášení. `keepAlive` zachovává instanci při přepnutí, včetně možného přehrávání na pozadí. Při vypnutí volby se instance po opuštění odstraní. Změna URL nebo odstranění aplikace instanci zruší. Nejde o oddělené bezpečnostní profily pro každou službu. Některé popupy, SSO a multimediální kodeky mohou být omezené; uživatelsky vyvolané HTTP(S) popupy se otevřou v témže widgetu. Widevine/DRM (HBO Max, Spotify Web apod.) není garantováno. Externí Chromium a nativní aplikace budou řešeny ve druhé etapě; katalog nyní nabízí jen skutečně implementovaný typ `web`.
+Každá aktivovaná aplikace má vlastní `QWebEngineView` s vlastním stavem stránky; sdílí perzistentní profil pro přihlášení. `keepAlive` zachovává instanci při přepnutí, včetně možného přehrávání na pozadí. Při vypnutí volby se instance po opuštění odstraní. Změna URL nebo odstranění aplikace instanci zruší. Nejde o oddělené bezpečnostní profily pro každou službu. Některé popupy, SSO a multimediální kodeky mohou být omezené; uživatelsky vyvolané HTTP(S) popupy se otevřou v témže widgetu. Widevine/DRM (HBO Max, Spotify Web apod.) není garantováno. Externí aplikace lze přidat v Nastavení samostatným tlačítkem; webový katalog stále obsahuje pouze webové předlohy.
 
 ## Konfigurace a data
 
@@ -100,8 +100,49 @@ python3 -m unittest discover -s tests -v
 python3 -m compileall -q main.py mediakiosk tests
 ```
 
-Výsledek při přípravě balíčku: 9/9 jednotkových testů konfigurace a čisté ALSA logiky prošlo, všechny Python soubory prošly kontrolou syntaxe a instalační skript `sh -n`. PySide6 a `amixer` nebyly v testovacím prostředí dostupné, proto nebylo spuštěno GUI ani skutečný mixer. Nejde o ověřenou instalaci na Raspberry Pi; viz akceptační checklist v TODO.md.
+Aktuální ověření etapy 2: `/usr/bin/python3 -m unittest discover -s tests -v` – 23 testů, včetně offscreen Qt rozložení do 920 × 510 px, uvolnění modifikátorů při přepnutí režimu, nastavení externí aplikace a skutečného spuštění/restartu/ukončení pomocného procesu. Kontrola syntaxe Pythonu a `sh -n` obou instalačních skriptů prošla. Python bez PySide6 přeskočí čtyři Qt testy.
+
+Offscreen test není akceptace na TV. Pokus spustit celé hlavní okno zde skončil na inicializaci Qt WebEngine / Chromium sandboxu (`sandbox_host_linux.cc: shutdown: Operation not permitted`); sandbox nebyl vypnut. Ve vývojovém prostředí chybí evdev, `/dev/uinput`, X11 window manager a skutečný druhý displej; injekce vstupů, umístění/focus oken, CZ XKB, dotyková gesta, DRM a běh na RPi zůstávají neověřené. Otevřené položky jsou v TODO.md.
 
 ## Struktura
 
 `main.py` – vstupní bod; `mediakiosk/window.py` – UI a správa výstupů; `browser.py` – webové aplikace a profil; `audio.py` + `alsa.py` – audio controller; `settings.py` – nastavení; `config.py` – načítání/validace/atomický zápis konfigurace. Další etapy a otevřené body: [TODO.md](TODO.md).
+
+## Etapa 2: příprava dálkového ovladače
+
+Pro tuto implementaci použij existující **X11 relaci** s EWMH správcem oken. Samotné nastavení `QT_QPA_PLATFORM=xcb` v čisté Wayland relaci nestačí k ovládání nativních Wayland oken. Cílení používá `xdotool` a umístění `wmctrl`; příkazy mají omezený čas a běží bez shellu. Před každým stiskem se aktivuje a ověří vybrané TV okno. U cizí aplikace se navíc požaduje právě jedno viditelné okno patřící PID spuštěného procesu. Při nejednoznačnosti se nový vstup zablokuje. Relativní myš přesune sdílený kurzor do cíle, pokud se nachází mimo jeho obdélník.
+
+Závislosti instaluje `deploy/install.sh`. Přístup k virtuálnímu zařízení se nastavuje zvlášť, explicitním spuštěním:
+
+```sh
+./deploy/setup-input.sh
+# odhlášení a nové přihlášení pro načtení členství ve skupině
+ls -l /dev/uinput
+id
+```
+
+Skript vytvoří skupinu `mediakiosk-input`, přidá aktuální účet a nainstaluje pravidlo pro **pouze** `/dev/uinput` s režimem `0660`. Načte modul `uinput`; nezapisuje automatické načítání modulu po restartu. Pokud zařízení po restartu chybí, načti `sudo modprobe uinput`. Členství dovoluje systémovou injekci vstupů všem procesům daného účtu, proto používej důvěryhodný kiosk účet. Nevytváří se přístup ke čtení ostatních vstupních zařízení. GUI běží bez root; bez evdev či oprávnění je ovladač vypnutý a ukazuje důvod. Po opravě závislostí/oprávnění kiosk restartuj.
+
+- Multimédia emitují Play/Pause, Stop, Previous, Next, Rewind a FastForward jako Linux `KEY_*`. Neovládají master mixer; jeho pravý panel zůstává samostatný.
+- Klávesnice poskytuje fyzické kódy kláves, F1–F12, čísla, symboly, navigaci a přepínatelné modifikátory Ctrl/Alt/Shift/Super/AltGr. Běžné klávesy se při držení opakují. Caps používá běžnou systémovou přepínací klávesu.
+- Volba CZ/EN mění **popisky**, nikoli rozložení operačního systému. Nastav v cílové X11 relaci odpovídající XKB `cz` (QWERTZ) nebo `us`, například pomocí systémového nastavení klávesnice. Shift a AltGr vytvářejí symboly podle tohoto XKB. Přepnutí popisků uvolní modifikátory.
+- Touchpad: jeden prst relativní pohyb, dva prsty svislý/vodorovný scroll. Levé/Pravé jsou stisk/uvolnění; pro drag zapni „Držet levé“, proveď pohyb a tlačítko znovu vypni. Fyzická myš může ovládat tutéž plochu tažením.
+- Změna režimu/aplikace, návrat z TV, skrytí ovladače a ukončení uvolňují držené klávesy i tlačítka. Kontrola fokusu každých 200 ms uvolní vstupy při přechodu do jiného okna než kiosk nebo vybraný cíl. Chyba zařízení uzavře virtuální zařízení.
+
+### Externí aplikace
+
+Nastavení → Aplikace → Externí aplikace: vyplň spustitelný soubor a argumenty jako JSON pole, například executable `/usr/bin/chromium` a argumenty:
+
+```json
+["--user-data-dir=/home/UZIVATEL/.local/share/mediakiosk/chromium", "--app=https://example.org"]
+```
+
+Nahraď cestu skutečnou absolutní cestou svého účtu; proměnné ani `~` se nerozbalují. Jde o příklad konfigurace, nikoli ověřenou instalaci Chromium. Samostatný profil brání předání URL již běžícímu nespravovanému procesu. Nepoužívej `--no-sandbox`. Pro Kodi zvol binární soubor, který zůstává běžet a vlastní okno; shellový launcher, démonizace nebo aplikace předávající okno jinému PID nejsou podporované cíle. Nevytvářej druhou instanci při změně výstupu.
+
+Panel aplikace poskytuje Spustit/Ukončit/Restartovat a stav procesu. Ukončení po 2,5 s eskaluje na kill; zavření kiosku má omezené čekání. `keepAlive` zachová proces a minimalizuje jeho okno při přepnutí aplikace; bez této volby proces ukončí. Odstranění nebo změna executable/argumentů proces ukončí také. Spravován je přímý proces QProcess, nikoli nezávisle odpojené procesy.
+
+Při ručním TV přepnutí se umístí stejné cizí okno na vybraný výstup, při návratu do obsahové oblasti kiosku pod panelem procesu. Cizí okno se nevkládá do Qt widgetu. Aplikace vyžadující vlastní fullscreen mohou na lokálním monitoru překrýt ovládání; jejich chování vyžaduje ověření/pravidla správce oken. Při přepnutí webové aplikace zůstává jedna původní relace. Zjištění typu obsahu nikdy samo nepřepne výstup.
+
+**Wayland/Labwc:** procesy lze spouštět, ale tato verze nemá ověřující adaptér pro cílení nativních cizích oken a virtuální ovladač neodesílá vstupy. Umístění je nutné řešit pravidly konkrétní verze compositoru; univerzální automatické pravidlo se neinstaluje. Plná Wayland integrace je otevřený bod etapy 2.
+
+DRM službu otevři přímo v podporovaném externím prohlížeči a ověř přihlášení, zvuk a přehrávání na skutečném zařízení. Kiosk nezjišťuje DRM kompatibilitu, nedodává Widevine ani nezachytává chráněné video. Chybu služby zobrazí samotný prohlížeč; ověření DRM zůstává součástí akceptace.

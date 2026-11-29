@@ -43,8 +43,17 @@ def validate(cfg):
         if not re.fullmatch(r'[a-zA-Z0-9_-]+',a['id']) or a['id'] in ids:
             raise ValueError('ID aplikací musí být jedinečná.')
         ids.add(a['id'])
-        if not a['name'].strip() or a.get('type') != 'web' or not valid_url(a['url']):
-            raise ValueError(f"Neplatná webová aplikace: {a.get('name')}")
+        if not a['name'].strip() or a.get('type') not in ('web','external'):
+            raise ValueError('Neplatný název nebo typ aplikace.')
+        if a['type']=='web' and not valid_url(a['url']):
+            raise ValueError('Neplatná webová URL.')
+        if a['type']=='external':
+            executable=a.get('executable')
+            arguments=a.get('arguments')
+            if not isinstance(executable,str) or not executable.strip() or executable.startswith('-') or '\x00' in executable:
+                raise ValueError('Zadej executable aplikace.')
+            if not isinstance(arguments,list) or any(not isinstance(v,str) or '\x00' in v for v in arguments):
+                raise ValueError('Argumenty musí být JSON pole řetězců.')
         for k in ('enabled','keepAlive','allowExternalDisplay'):
             if not isinstance(a.get(k),bool):
                 raise ValueError(f'Neplatná hodnota {k}.')

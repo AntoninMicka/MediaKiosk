@@ -4,6 +4,7 @@ from PySide6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QPushButton,QLineE
 from PySide6.QtWebEngineCore import QWebEnginePage,QWebEngineProfile,QWebEngineSettings
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from .config import valid_url
+from .external import ExternalApplication, command
 
 class Browser(QWidget):
     def __init__(self, spec, profile,parent=None):
@@ -49,19 +50,24 @@ class ApplicationManager:
     def configure(self,apps):
         self.specs={a['id']:a for a in apps if a['enabled']}
         for id,w in list(self.widgets.items()):
-            if id not in self.specs or w.spec['url']!=self.specs[id]['url']:
+            if id not in self.specs or any(w.spec.get(k)!=self.specs[id].get(k) for k in ('type','url','executable','arguments')):
                 self.drop(id)
             else: w.spec=self.specs[id]
     def get(self,id):
-        if id not in self.widgets: self.widgets[id]=Browser(self.specs[id],self.profile,self.parking)
+        if id not in self.widgets:
+            spec=self.specs[id]
+            self.widgets[id]=ExternalApplication(spec,self.parking) if spec['type']=='external' else Browser(spec,self.profile,self.parking)
         self.active=id; return self.widgets[id]
     def drop(self,id):
         w=self.widgets.pop(id,None)
-        if w is not None: w.hide(); w.deleteLater()
+        if w is not None:
+            if isinstance(w,ExternalApplication):w.shutdown()
+            w.hide(); w.deleteLater()
         if self.active==id:self.active=None
     def park(self,w,retain=True):
         if w is None:return
         id=w.spec['id']; w.hide(); w.setParent(self.parking)
+        if isinstance(w,ExternalApplication) and w.target:command('xdotool','windowminimize',str(w.target))
         if not retain and not w.spec['keepAlive']: self.drop(id)
     def shutdown(self):
         for id in list(self.widgets): self.drop(id)

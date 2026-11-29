@@ -7,6 +7,9 @@ from .browser import ApplicationManager
 from .audio import AudioManager
 from .settings import SettingsDialog
 from .config import save
+from .input import InputManager
+from .remote import RemoteControlWidget
+from .external import ExternalApplication, focus_window, command
 
 class ExternalWindow(QWidget):
     def __init__(self,on_close):
@@ -27,9 +30,9 @@ class MainWindow(QMainWindow):
         self.local_page=QWidget(); self.local_layout=QVBoxLayout(self.local_page); self.local_layout.setContentsMargins(0,0,0,0)
         self.empty=QLabel('Vyber nebo přidej aplikaci v Nastavení.'); self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter); self.empty.setWordWrap(True); self.local_layout.addWidget(self.empty)
         self.content.addWidget(self.local_page)
-        self.remote=QWidget(); remote=QVBoxLayout(self.remote); remote.addStretch()
-        self.remote_title=QLabel('Obsah na televizoru'); self.remote_title.setAlignment(Qt.AlignmentFlag.AlignCenter); self.remote_title.setStyleSheet('font-size:24px; font-weight:bold'); remote.addWidget(self.remote_title)
-        desc=QLabel('Etapa 1: ovládání fyzickou klávesnicí a myší.\nVirtuální klávesnice, touchpad a multimediální klávesy jsou v TODO.'); desc.setWordWrap(True); desc.setAlignment(Qt.AlignmentFlag.AlignCenter); remote.addWidget(desc); remote.addStretch(); self.content.addWidget(self.remote)
+        self.input=InputManager(self.focus_target,pointer=self.pointer_target)
+        self.remote=RemoteControlWidget(self.input); self.remote_title=self.remote.title
+        self.content.addWidget(self.remote)
         self.parking=QWidget(self); self.parking.hide()
         data_dir=Path(os.environ.get('XDG_DATA_HOME',str(Path.home()/'.local/share')))/'mediakiosk'/'browser'
         self.apps=ApplicationManager(self.parking,data_dir)
@@ -54,9 +57,53 @@ class MainWindow(QMainWindow):
         grid.addWidget(bottom,1,0)
         self.switch=QPushButton('TV →'); self.switch.setFixedSize(80,64); self.switch.clicked.connect(self.toggle_display); grid.addWidget(self.switch,1,1)
         self.buttons={}
+        self.focus_timer=QTimer(self); self.focus_timer.setInterval(200)
+        self.focus_timer.timeout.connect(self.check_input_focus); self.focus_timer.start()
         self.apply_apps()
         QApplication.instance().screenAdded.connect(self.screens_changed); QApplication.instance().screenRemoved.connect(self.screen_removed)
         self.setStyleSheet('''QMainWindow,QWidget{background:#181b20;color:#e5e9ef;font-size:15px;} QPushButton{background:#303742;border:1px solid #49515d;border-radius:5px;padding:6px;min-height:30px;} QPushButton:checked{background:#33577c;} QPushButton:disabled{color:#777;background:#24272c;} QLineEdit,QComboBox,QSpinBox,QListWidget{background:#222832;border:1px solid #49515d;padding:4px;} QSlider::groove:vertical{background:#353e49;width:10px;border-radius:5px;} QSlider::handle:vertical{background:#89b7e5;height:22px;margin:0 -7px;border-radius:7px;}''')
+    def target_id(self):
+        if not self.external or self.current is None:return None
+        return self.current.target if isinstance(self.current,ExternalApplication) else int(self.tv.winId())
+    def pointer_target(self):
+        if not self.focus_target():return False
+        target=self.target_id()
+        # Physical touch puts the shared pointer back on the control display.
+        # Before virtual mouse input, put it into the target if it left that window.
+        geometry=command('xdotool','getwindowgeometry','--shell',str(target))
+        location=command('xdotool','getmouselocation','--shell')
+        try:
+            g=dict(line.split('=',1) for line in geometry.splitlines())
+            p=dict(line.split('=',1) for line in location.splitlines())
+            x,y=int(p['X']),int(p['Y']); gx,gy=int(g['X']),int(g['Y'])
+            if not (gx<=x<gx+int(g['WIDTH']) and gy<=y<gy+int(g['HEIGHT'])):
+                return command('xdotool','mousemove','--window',str(target),str(int(g['WIDTH'])//2),str(int(g['HEIGHT'])//2)) is not None
+            return True
+        except (AttributeError,KeyError,ValueError):return False
+    def check_input_focus(self):
+        if not self.input.pressed:return
+        active=command('xdotool','getactivewindow')
+        if active not in (str(int(self.winId())),str(self.target_id())):self.remote.reset()
+    def focus_target(self):
+        if not self.external or self.current is None or self.shutting:return False
+        target=self.target_id()
+        if not isinstance(self.current,ExternalApplication):self.current.view.setFocus()
+        if isinstance(self.current,ExternalApplication):
+            windows=command('xdotool','search','--onlyvisible','--pid',str(self.current.process.processId()))
+            if not target or not windows or windows.splitlines()!=[str(target)]:
+                self.remote.status.setText('Cílení pozastaveno: proces nemá právě jedno viditelné okno.'); return False
+        if isinstance(self.current,ExternalApplication):
+            geometry=command('xdotool','getwindowgeometry','--shell',str(target))
+            try:
+                values=dict(line.split('=',1) for line in geometry.splitlines())
+                from PySide6.QtCore import QPoint
+                center=QPoint(int(values['X'])+int(values['WIDTH'])//2,int(values['Y'])+int(values['HEIGHT'])//2)
+                if not self.tv.screen().geometry().contains(center):
+                    self.remote.status.setText('Vstup zablokován: okno není na vybraném TV výstupu.'); return False
+            except (AttributeError,ValueError,KeyError):return False
+        ok=focus_window(target)
+        self.remote.status.setText('Cílové okno ověřeno' if ok else 'Vstup zablokován: nelze ověřit focus cílového okna (X11 + xdotool).')
+        return ok
     def enable_volume(self,enabled):
         for w in (self.plus,self.minus,self.slider,self.mute):w.setEnabled(enabled)
         if not enabled:self.value.setText('—')
@@ -97,6 +144,7 @@ class MainWindow(QMainWindow):
             self.external=False; self.tv.hide(); self.empty.show(); self.content.setCurrentWidget(self.local_page)
         self.update_switch()
     def select(self,id):
+        self.remote.reset()
         if id==self.selected and self.current is not None:
             self.buttons[id].setChecked(True);return
         if self.external and not self.apps.specs[id]['allowExternalDisplay']:
@@ -115,6 +163,7 @@ class MainWindow(QMainWindow):
         else:
             self.local_layout.addWidget(self.current,1); self.current.set_external(False); self.content.setCurrentWidget(self.local_page)
         self.current.show()
+        if self.external and not isinstance(self.current,ExternalApplication):self.current.view.setFocus()
     def local_screen(self):
         screens=QApplication.screens(); name=self.cfg['display'].get('local','')
         return next((s for s in screens if name and s.name()==name),QApplication.primaryScreen())
@@ -142,6 +191,7 @@ class MainWindow(QMainWindow):
             self.return_local(); QMessageBox.warning(self,'Umístění okna','Compositor neumístil okno na druhý displej. Viz README (pravidla oken / X11).')
     def return_local(self):
         if not self.external:return
+        self.remote.reset()
         self.external=False; self.place_content(); self.tv.hide(); self.update_switch()
     def update_switch(self):
         self.switch.setText('← Zpět' if self.external else 'TV →'); self.switch.setCheckable(True); self.switch.setChecked(self.external)
@@ -153,6 +203,7 @@ class MainWindow(QMainWindow):
     def ensure_screen(self):
         if self.external and (self.external_screen() is None or self.tv.screen()==self.screen()):self.return_local()
     def settings(self):
+        self.remote.reset()
         dlg=SettingsDialog(self.cfg,self)
         if dlg.exec()!=QDialog.DialogCode.Accepted:return
         try:save(dlg.cfg,self.path)
@@ -160,4 +211,4 @@ class MainWindow(QMainWindow):
         self.cfg=dlg.cfg; self.audio.configure(self.cfg['audio']); self.apply_apps()
         # Display selection only affects next explicit move, local placement next startup.
     def closeEvent(self,event):
-        self.shutting=True; self.return_local(); self.audio.stop(); self.apps.shutdown(); self.tv.hide(); self.tv.deleteLater(); super().closeEvent(event)
+        self.shutting=True; self.focus_timer.stop(); self.remote.reset(); self.input.close(); self.return_local(); self.audio.stop(); self.apps.shutdown(); self.tv.hide(); self.tv.deleteLater(); super().closeEvent(event)

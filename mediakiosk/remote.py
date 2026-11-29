@@ -1,0 +1,115 @@
+from PySide6.QtCore import Qt, QEvent
+from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QPushButton, QLabel, QTabWidget, QComboBox, QSizePolicy
+
+
+def button(label, code, manager, modifier=False):
+    b = QPushButton(label)
+    b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+    if modifier:
+        b.setCheckable(True)
+        b.toggled.connect(lambda down: manager.key(code,down))
+    else:
+        b.setAutoRepeat(code < 256)
+        b.setAutoRepeatDelay(450)
+        b.setAutoRepeatInterval(65)
+        b.pressed.connect(lambda: manager.key(code,True))
+        b.released.connect(lambda: manager.key(code,False))
+    return b
+
+
+class MultimediaKeysWidget(QWidget):
+    def __init__(self, manager):
+        super().__init__()
+        grid = QGridLayout(self)
+        for i,(title,code) in enumerate([('⏮ Previous',165),('⏪ Rewind',168),('▶ / ⏸',164),('■ Stop',166),('⏩ Forward',208),('⏭ Next',163)]):
+            grid.addWidget(button(title,code,manager),i//3,i%3)
+
+
+class VirtualKeyboardWidget(QWidget):
+    def __init__(self, manager):
+        super().__init__()
+        self.manager=manager
+        root=QVBoxLayout(self); root.setContentsMargins(4,4,4,4); root.setSpacing(2)
+        self.layout_choice=QComboBox(); self.layout_choice.addItems(['EN (XKB us)','CZ (XKB cz)'])
+        root.addWidget(self.layout_choice)
+        info=QLabel('Rozložení popisků musí odpovídat XKB cílové relace. Shift / AltGr: symboly.'); info.setWordWrap(True); root.addWidget(info)
+        self.number_buttons=[]; self.letter_buttons={}
+        rows=[ [('Esc',1)]+[(f'F{i}',58+i if i<=10 else 76+i) for i in range(1,13)],
+              [('`',41)]+[(str(i%10),i+1) for i in range(1,11)]+[('-',12),('=',13),('⌫',14)],
+              [('Tab',15)]+list(zip('qwertyuiop',range(16,26)))+[('[',26),(']',27),('\\',43)],
+              list(zip('asdfghjkl',range(30,39)))+[(';',39),("'",40),('Enter',28)],
+              list(zip('zxcvbnm',range(44,51)))+[(',',51),('.',52),('/',53)],
+              [('Ctrl',29),('Alt',56),('Shift',42),('Super',125),('Space',57),('AltGr',100),('Caps',58)],
+              [('Home',102),('End',107),('PgUp',104),('PgDn',109),('Insert',110),('Delete',111),('←',105),('↑',103),('↓',108),('→',106)]]
+        for index,row in enumerate(rows):
+            line=QHBoxLayout(); line.setSpacing(2)
+            for label,code in row:
+                b=button(label,code,manager,label in ('Ctrl','Alt','Shift','Super','AltGr'))
+                b.setMinimumWidth(0); b.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Preferred)
+                line.addWidget(b,3 if label=='Space' else 1)
+                if index==1:self.number_buttons.append(b)
+                if label in ('y','z','[',']',';',"'",'\\',',','.','/') :self.letter_buttons[label]=b
+            root.addLayout(line)
+        self.layout_choice.currentIndexChanged.connect(self.labels)
+    def labels(self,index):
+        self.reset()
+        labels=[';','+','ě','š','č','ř','ž','ý','á','í','é','=','´','⌫'] if index else ['`','1','2','3','4','5','6','7','8','9','0','-','=','⌫']
+        for b,label in zip(self.number_buttons,labels):b.setText(label)
+        cz={'y':'z','z':'y','[':'ú',']':')',';':'ů',"'":'§','\\':'¨',',':',','.':'.','/':'-'}
+        for label,b in self.letter_buttons.items():b.setText(cz[label] if index else label)
+    def reset(self):
+        for b in self.findChildren(QPushButton):
+            if b.isCheckable():b.setChecked(False)
+        self.manager.release_all()
+
+
+class TouchpadWidget(QWidget):
+    def __init__(self,manager):
+        super().__init__(); self.manager=manager; self.last=None
+        root=QVBoxLayout(self); root.setContentsMargins(4,4,4,4); root.setSpacing(2)
+        self.pad=QLabel('Touchpad: pohyb · dva prsty: scroll\nPro přetažení zapni Držet levé a pohybuj prstem.')
+        self.pad.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.pad.setStyleSheet('background:#28313e;border:1px solid #65758b;')
+        self.pad.setMinimumHeight(100)
+        self.pad.setAttribute(Qt.WidgetAttribute.WA_AcceptTouchEvents)
+        self.pad.installEventFilter(self); root.addWidget(self.pad,1)
+        row=QHBoxLayout()
+        for title,code in [('Levé',272),('Pravé',273)]:row.addWidget(button(title,code,manager))
+        row.addWidget(button('Držet levé (drag)',272,manager,True))
+        root.addLayout(row)
+    def eventFilter(self,obj,event):
+        t=event.type()
+        if t in (QEvent.Type.TouchBegin,QEvent.Type.TouchUpdate,QEvent.Type.TouchEnd,QEvent.Type.TouchCancel):
+            points=event.points()
+            pos=points[0].position() if points else None
+            if t==QEvent.Type.TouchUpdate and pos is not None and self.last is not None:
+                delta=pos-self.last
+                if len(points)>1:self.manager.relative(wheel=round(-delta.y()/8),horizontal=round(delta.x()/8))
+                else:self.manager.relative(round(delta.x()),round(delta.y()))
+            self.last=None if t in (QEvent.Type.TouchEnd,QEvent.Type.TouchCancel) else pos
+            if t==QEvent.Type.TouchCancel:self.manager.release_all()
+            event.accept(); return True
+        if t==QEvent.Type.MouseButtonPress:self.last=event.position(); return True
+        if t==QEvent.Type.MouseMove and self.last is not None:
+            delta=event.position()-self.last; self.last=event.position()
+            self.manager.relative(round(delta.x()),round(delta.y())); return True
+        if t==QEvent.Type.MouseButtonRelease:self.last=None; return True
+        return super().eventFilter(obj,event)
+
+
+class RemoteControlWidget(QWidget):
+    def __init__(self,manager):
+        super().__init__(); self.manager=manager
+        root=QVBoxLayout(self); root.setContentsMargins(4,4,4,4); root.setSpacing(2); self.title=QLabel('Dálkový ovladač'); root.addWidget(self.title)
+        self.status=QLabel(manager.error or 'Virtuální vstup připraven'); self.status.setWordWrap(True); root.addWidget(self.status)
+        self.tabs=QTabWidget(); root.addWidget(self.tabs,1)
+        self.keyboard=VirtualKeyboardWidget(manager)
+        for widget,title in [(MultimediaKeysWidget(manager),'Multimédia'),(self.keyboard,'Klávesnice'),(TouchpadWidget(manager),'Touchpad')]:self.tabs.addTab(widget,title)
+        self.tabs.currentChanged.connect(self.reset)
+        self.tabs.setEnabled(manager.device is not None)
+    def reset(self,*args):
+        self.keyboard.reset()
+        for b in self.findChildren(QPushButton):
+            if b.isCheckable():b.setChecked(False)
+        self.manager.release_all()
+    def hideEvent(self,event):self.reset(); super().hideEvent(event)
