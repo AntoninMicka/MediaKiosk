@@ -1,0 +1,9 @@
+[
+  {"id":"moode","name":"moOde","icon":"♫","type":"web","url":"http://localhost/","enabled":true,"keepAlive":true,"allowExternalDisplay":true},
+  {"id":"youtube","name":"YouTube","icon":"▶","type":"web","url":"https://www.youtube.com/","enabled":true,"keepAlive":true,"allowExternalDisplay":true},
+  {"id":"web","name":"Web","icon":"◎","type":"web","url":"about:blank","enabled":true,"keepAlive":true,"allowExternalDisplay":true},
+  {"id":"spotify","name":"Spotify Web","icon":"♫","type":"web","url":"https://open.spotify.com/","enabled":true,"keepAlive":true,"allowExternalDisplay":true},
+  {"id":"hbo","name":"HBO Max (DRM – neověřeno)","icon":"▣","type":"web","url":"https://www.hbomax.com/","enabled":true,"keepAlive":true,"allowExternalDisplay":true},
+  {"id":"homeassistant","name":"Home Assistant","icon":"⌂","type":"web","url":"http://homeassistant.local:8123/","enabled":true,"keepAlive":true,"allowExternalDisplay":true},
+  {"id":"jellyfin","name":"Jellyfin","icon":"▶","type":"web","url":"http://jellyfin.local:8096/","enabled":true,"keepAlive":true,"allowExternalDisplay":true}
+]

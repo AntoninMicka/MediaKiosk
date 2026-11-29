@@ -1,0 +1,3 @@
+# Preferred on Debian/Raspberry Pi OS: apt packages in deploy/install.sh.
+# For a development venv only (if wheels exist for your platform):
+PySide6>=6.8,<7

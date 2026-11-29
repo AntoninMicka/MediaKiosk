@@ -1,0 +1,57 @@
+# MediaKiosk – TODO / další etapy
+
+## Zásady projektu (neměnit)
+
+- [ ] moOde zůstává samostatný backend, žádný patch jeho kódu ani konfigurace.
+- [ ] Trvalý Master Volume a Mute na pravé straně; dolní aplikační lišta, pevný TV přepínač vpravo dole.
+- [ ] Výstup přepíná pouze uživatel, bez detekce typu obsahu; výjimka: ztráta TV / nemožnost zobrazit obsah.
+- [ ] Jedna relace webové aplikace, žádná druhá instance přehrávání kvůli TV. Žádné obcházení DRM.
+
+## Etapa 1 – dodaná implementace, praktická akceptace ještě otevřena
+
+Implementováno v kódu:
+- [x] Python / PySide6, hlavní Qt Widgets UI, 1024 × 600.
+- [x] Embedded browser, navigace, katalog a vlastní URL, pořadí/aktivace/odstranění aplikací.
+- [x] Perzistentní profil a volitelný keepAlive.
+- [x] Master Volume / Mute přes ALSA, asynchronní polling, limit příkazů a indikace konfliktu.
+- [x] Ruční přesun stejného widgetu mezi lokálním a TV oknem; placeholder dálkového ovládání.
+- [x] Nastavení ALSA karty, mixeru a displejů; konfigurační soubor.
+- [x] Instalační skript závislostí, README a unit testy čisté logiky.
+
+Akceptační testy (RPi nebo Linux PC; nezaškrtnuté = neověřené):
+- [ ] Instalace Qt WebEngine, běh bez root a bez vypnutí sandboxu.
+- [ ] Zobrazení moOde UI na 7" displeji a touch ovládání bez překryvu master panelu.
+- [ ] Změnit katalog, restartovat, ověřit zachování nastavení a přihlášení.
+- [ ] Vybrat HDMI výstupy, přesunout přehrávané nechráněné video na TV a zpět bez vytvoření nové relace; ověřit kontinuitu zvuku a videa.
+- [ ] Přepnout webovou aplikaci při aktivní TV a ověřit, že výstup zůstává nezměněn; otestovat nepovolený výstup, jeden monitor a odpojení HDMI.
+- [ ] Ověřit master mixer u MPD, Bluetooth, Spotify Connect, AirPlay a webového zvuku; sledovat přepisy mixeru při připojení/odpojení rendererů.
+- [ ] Ověřit bezpečné hlasitosti, nativní mute / náhradní minimum, ztrátu ALSA zařízení a opětovné načtení.
+- [ ] Ověřit Wayland/Labwc nebo X11 na skutečném moOde; zaznamenat grafickou a zvukovou konfiguraci.
+
+## Etapa 2 – virtuální ovladač a externí aplikace
+
+- [ ] `InputManager`: virtuální vstupní zařízení Linux evdev/uinput. Oddělit oprávnění pomocí cíleného udev pravidla nebo omezené systémové služby; žádný root GUI, žádný world-writable /dev/uinput. Ověřit focus a správné cílové okno.
+- [ ] `MultimediaKeysWidget`: Play/Pause, Stop, Next, Previous, Rewind, FastForward; emitovat odpovídající KEY_* události a key-up + SYN. MPRIS jako volitelný backend pro kompatibilní přehrávače, nikoli náhrada master mixeru.
+- [ ] `VirtualKeyboardWidget`: plná CZ/EN klávesnice, diakritika podle XKB layoutu, čísla, symboly, navigační blok, Esc, Tab, F1–F12, Ctrl/Alt/Shift/Super, AltGr, opakování, kombinace kláves a uvolnění při ztrátě fokusu/ukončení.
+- [ ] `TouchpadWidget`: relativní pohyb, levý/pravý klik, držení a drag & drop, dvouprstý scroll.
+- [ ] Nahradit informační plochu při TV skutečným `RemoteControlWidget` s přepínáním Multimédia / Klávesnice / Touchpad. Master Volume a aplikační lišta zůstávají vždy viditelné.
+- [ ] Externí aplikace: konfigurovatelné executable + argumenty (bez shellu), správa procesů pomocí QProcess, kontrola stavu, ukončování, restart a chování při přepnutí. Chromium --app URL a Kodi jako předlohy až po funkční implementaci.
+- [ ] Integrace se správcem oken: umístění externího okna na uživatelem vybraný výstup, focus, návrat, případný fullscreen, pravidla Labwc. Nativní cizí okno nelze jednoduše reparentovat na Waylandu.
+- [ ] Ověřit DRM službu přímo v podporovaném externím prohlížeči; při nekompatibilitě transparentní hláška, nikoli zachytávání chráněného videa. Žádné automatické přepínání TV.
+- [ ] Volitelné: nativní plugin widgety, mapování ovladače na konkrétní přehrávače, externí aplikace v katalogu.
+
+Akceptace: klávesnice a touchpad na malém displeji spolehlivě ovládají aplikaci na TV; uvolnění všech stisknutých kláves při změně režimu; žádná oprávnění navíc; ruční přepnutí obsahu zachová relaci.
+
+## Etapa 3 – nasazení a provoz
+
+- [ ] Autostart ve skutečné grafické relaci (XDG autostart nebo user systemd s importem Wayland/X11 prostředí), restart při pádu, logy a odinstalace. Nevypínat grafickou relaci moOde; dokumentovat bezpečný návrat k původnímu prohlížeči.
+- [ ] HDMI-CEC: detekovat adaptéry a schopnosti konkrétní plazmové TV, manuální zapnutí/vypnutí; nepřepínat automaticky zdroj ani výstup bez souhlasu uživatele.
+- [ ] Robustní hotplug: TV vypnutá, připojení/odpojení, změna rozlišení, EDID, detekce fyzického displeje, fallback na lokální výstup. Nepřesouvat zpět na TV automaticky.
+- [ ] Hardwarový enkodér a mute; ovládání stejného master backendu jako GUI.
+- [ ] Ochrana hlasitosti: otestovat konflikty moOde, limity, chování při startu a obnově. Pokud ALSA mixer není skutečně nezávislý, posoudit samostatný hardwarový koncový mixer/zesilovač nebo jinou nezávislou audio cestu, beze změn moOde. Nezvyšovat automaticky hlasitost bez explicitní politiky.
+- [ ] Volitelné samostatné nastavení výstupů (HiFiBerry/HDMI/USB), pokud bude potřeba.
+- [ ] Instalace/odinstalace jako samostatný balíček pro ARM64 i PC, test čistého systému, dokumentace konfigurace a zálohování.
+
+## Mimo rozsah, pokud nebude výslovný požadavek
+
+Integrace Android Auto/CarPlay, vlastní streamovací backendy, fork moOde/LIVI, zrcadlení chráněného videa, nový multimediální přehrávač. Konektory Spotify Connect, Bluetooth, AirPlay a UPnP nadále zajišťuje moOde.

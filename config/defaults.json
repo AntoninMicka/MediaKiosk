@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "applications": [
+    {
+      "id": "moode",
+      "name": "moOde",
+      "icon": "♫",
+      "type": "web",
+      "url": "http://localhost/",
+      "enabled": true,
+      "keepAlive": true,
+      "allowExternalDisplay": true
+    },
+    {
+      "id": "youtube",
+      "name": "YouTube",
+      "icon": "▶",
+      "type": "web",
+      "url": "https://www.youtube.com/",
+      "enabled": true,
+      "keepAlive": true,
+      "allowExternalDisplay": true
+    },
+    {
+      "id": "web",
+      "name": "Web",
+      "icon": "◎",
+      "type": "web",
+      "url": "about:blank",
+      "enabled": true,
+      "keepAlive": true,
+      "allowExternalDisplay": true
+    }
+  ],
+  "audio": {
+    "card": "",
+    "control": "DAC",
+    "maxVolume": 60
+  },
+  "display": {
+    "local": "",
+    "external": ""
+  }
+}

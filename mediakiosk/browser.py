@@ -1,0 +1,67 @@
+from pathlib import Path
+from PySide6.QtCore import QUrl, Qt
+from PySide6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QPushButton,QLineEdit,QLabel
+from PySide6.QtWebEngineCore import QWebEnginePage,QWebEngineProfile,QWebEngineSettings
+from PySide6.QtWebEngineWidgets import QWebEngineView
+from .config import valid_url
+
+class Browser(QWidget):
+    def __init__(self, spec, profile,parent=None):
+        super().__init__(parent); self.spec=spec
+        layout=QVBoxLayout(self); layout.setContentsMargins(0,0,0,0); layout.setSpacing(2)
+        self.toolbar=QWidget(); bar=QHBoxLayout(self.toolbar); bar.setContentsMargins(0,0,0,0)
+        self.view=QWebEngineView(); self.page=QWebEnginePage(profile,self.view); self.view.setPage(self.page)
+        self.page.settings().setAttribute(QWebEngineSettings.WebAttribute.FullScreenSupportEnabled,True)
+        self.page.fullScreenRequested.connect(self.fullscreen)
+        self.page.newWindowRequested.connect(self.new_window)
+        self.address=QLineEdit(); self.address.setPlaceholderText('https://…'); self.address.returnPressed.connect(self.navigate)
+        for name,callback in [('←',self.view.back),('→',self.view.forward),('⌂',self.home),('↻',self.view.reload)]:
+            b=QPushButton(name); b.setFixedWidth(42); b.clicked.connect(callback); bar.addWidget(b)
+        bar.addWidget(self.address,1); go=QPushButton('OK'); go.clicked.connect(self.navigate); bar.addWidget(go)
+        layout.addWidget(self.toolbar); layout.addWidget(self.view,1)
+        self.view.urlChanged.connect(lambda u:self.address.setText(u.toString()) if not self.address.hasFocus() else None)
+        self.home()
+    def home(self): self.view.setUrl(QUrl(self.spec['url']))
+    def navigate(self):
+        text=self.address.text().strip()
+        if '://' not in text and text!='about:blank': text='https://'+text
+        if valid_url(text): self.view.setUrl(QUrl(text)); self.view.setFocus()
+        else: self.address.setToolTip('Pouze HTTP(S) nebo about:blank.'); self.address.selectAll()
+    def fullscreen(self,request):
+        # Web fullscreen hides only browser toolbar, NEVER switches screens.
+        request.accept(); self.toolbar.setVisible(not request.toggleOn())
+    def new_window(self,request):
+        # Preserve user control; open a requested HTTP(S) popup in same view.
+        url=request.requestedUrl()
+        if request.isUserInitiated() and valid_url(url.toString()): self.view.setUrl(url)
+    def set_external(self, external):
+        # Keep browser navigation available on TV except for page-requested fullscreen.
+        self.setProperty('external',external)
+
+class ApplicationManager:
+    def __init__(self,parking,data_dir):
+        self.parking=parking; self.widgets={}; self.active=None; self.specs={}
+        data_dir=Path(data_dir); data_dir.mkdir(parents=True,exist_ok=True)
+        self.profile=QWebEngineProfile('MediaKiosk',parking)
+        self.profile.setPersistentStoragePath(str(data_dir/'storage'))
+        self.profile.setCachePath(str(data_dir/'cache'))
+        self.profile.setPersistentCookiesPolicy(QWebEngineProfile.PersistentCookiesPolicy.AllowPersistentCookies)
+    def configure(self,apps):
+        self.specs={a['id']:a for a in apps if a['enabled']}
+        for id,w in list(self.widgets.items()):
+            if id not in self.specs or w.spec['url']!=self.specs[id]['url']:
+                self.drop(id)
+            else: w.spec=self.specs[id]
+    def get(self,id):
+        if id not in self.widgets: self.widgets[id]=Browser(self.specs[id],self.profile,self.parking)
+        self.active=id; return self.widgets[id]
+    def drop(self,id):
+        w=self.widgets.pop(id,None)
+        if w is not None: w.hide(); w.deleteLater()
+        if self.active==id:self.active=None
+    def park(self,w,retain=True):
+        if w is None:return
+        id=w.spec['id']; w.hide(); w.setParent(self.parking)
+        if not retain and not w.spec['keepAlive']: self.drop(id)
+    def shutdown(self):
+        for id in list(self.widgets): self.drop(id)
