@@ -19,9 +19,9 @@ Implementováno v kódu:
 - [x] Instalační skript závislostí, README a unit testy čisté logiky.
 
 Akceptační testy (RPi nebo Linux PC; nezaškrtnuté = neověřené):
-- [ ] Instalace Qt WebEngine, běh bez root a bez vypnutí sandboxu.
-- [ ] Zobrazení moOde UI na 7" displeji a touch ovládání bez překryvu master panelu.
-- [ ] Změnit katalog, restartovat, ověřit zachování nastavení a přihlášení.
+- [X] Instalace Qt WebEngine, běh bez root a bez vypnutí sandboxu.
+- [X] Zobrazení moOde UI na 7" displeji a touch ovládání bez překryvu master panelu.
+- [X] Změnit katalog, restartovat, ověřit zachování nastavení a přihlášení.
 - [ ] Vybrat HDMI výstupy, přesunout přehrávané nechráněné video na TV a zpět bez vytvoření nové relace; ověřit kontinuitu zvuku a videa.
 - [ ] Přepnout webovou aplikaci při aktivní TV a ověřit, že výstup zůstává nezměněn; otestovat nepovolený výstup, jeden monitor a odpojení HDMI.
 - [ ] Ověřit master mixer u MPD, Bluetooth, Spotify Connect, AirPlay a webového zvuku; sledovat přepisy mixeru při připojení/odpojení rendererů.
