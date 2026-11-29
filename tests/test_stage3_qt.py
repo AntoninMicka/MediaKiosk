@@ -97,3 +97,20 @@ print(f'Mono: Playback 10 [{v}%] [on]')
         window=SimpleNamespace(shutting=False,external=False)
         MainWindow.ensure_screen(window)
         self.assertFalse(window.external)
+    def test_bare_x11_focus_and_placement(self):
+        from mediakiosk.external import focus_window,place_window,park_window
+        calls=[]
+        def bare(*args):
+            calls.append(args)
+            if args==('xdotool','getactivewindow'):return None
+            if args==('xdotool','getwindowfocus'):return '42'
+            return ''
+        with patch('mediakiosk.external.command',side_effect=bare),patch('mediakiosk.external.QApplication.platformName',return_value='xcb'):
+            self.assertTrue(focus_window(42))
+            self.assertTrue(place_window(42,QRect(100,0,1920,1080)))
+            self.assertTrue(park_window(42))
+        self.assertIn(('xdotool','windowfocus','--sync','42'),calls)
+        self.assertIn(('xdotool','windowmove','42','100','0'),calls)
+        self.assertIn(('xdotool','windowsize','42','1920','1080'),calls)
+        self.assertIn(('xdotool','windowunmap','42'),calls)
+        self.assertFalse(any(c[0]=='wmctrl' for c in calls))

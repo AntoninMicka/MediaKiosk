@@ -4,7 +4,7 @@ from PySide6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QPushButton,QLineE
 from PySide6.QtWebEngineCore import QWebEnginePage,QWebEngineProfile,QWebEngineSettings
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from .config import valid_url
-from .external import ExternalApplication, command
+from .external import ExternalApplication, park_window
 
 class Browser(QWidget):
     def __init__(self, spec, profile,parent=None):
@@ -67,7 +67,7 @@ class ApplicationManager:
     def park(self,w,retain=True):
         if w is None:return
         id=w.spec['id']; w.hide(); w.setParent(self.parking)
-        if isinstance(w,ExternalApplication) and w.target:command('xdotool','windowminimize',str(w.target))
+        if isinstance(w,ExternalApplication) and w.target:park_window(w.target)
         if not retain and not w.spec['keepAlive']: self.drop(id)
     def shutdown(self):
         for id in list(self.widgets): self.drop(id)

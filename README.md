@@ -1,6 +1,8 @@
-# MediaKiosk 0.3.0 – nasazení a provoz (akceptace otevřena)
+# MediaKiosk 0.3.1 – nasazení a provoz (akceptace otevřena)
 
 Samostatný celoobrazovkový multimediální frontend pro Raspberry Pi 5 (a běžný Linux PC). Python 3 + PySide6 / Qt Widgets. moOde zůstává nezměněné: jeho webové rozhraní je pouze jedna z konfigurovatelných aplikací.
+
+**moOde bez desktopu:** MediaKiosk nahrazuje Chromium jako klienta stávajícího xinit. Pro potvrzené `localdisplay.service`, účet `tonda` a `-- -nocursor` použij [postup náhrady prohlížeče](OPERATIONS.md#moode-bez-desktopu-náhrada-místního-prohlížeče); XDG autostart je pouze alternativa pro PC s desktopem.
 
 Podrobnosti třetí etapy: **[Instalace balíčku, autostart, logy, HDMI-CEC, hotplug a enkodér](OPERATIONS.md)**. CEC a enkodér jsou standardně vypnuté; skutečný Philips model a hardware čekají na ověření.
 
@@ -30,7 +32,7 @@ Po prvním ověření lze spustit celoobrazovkově:
 /usr/bin/python3 main.py
 ```
 
-V moOde se ujisti, že jeho původní lokální prohlížeč již nezabírá displej. Zatím ho ukonči ručně nebo použij jeho vlastní nastavení lokálního UI, pokud je dostupné. Zachovej běžící grafickou relaci. Nespouštěj současně headless compositor LIVI na stejném DRM zařízení. Postup uživatelské instalace, autostartu a bezpečného návratu popisuje [OPERATIONS.md](OPERATIONS.md). Z celoobrazovkového okna lze při testu odejít pomocí Alt+F4 (pokud jej správce oken obsluhuje) nebo přes ukončení procesu z SSH.
+Na moOde nezabíjej původní Chromium samostatně: jeho ukončení může zavřít i X server. Použij připravený xinit profil, který spustí MediaKiosk a po jeho ukončení vrátí původní prohlížeč. Nespouštěj současně headless compositor LIVI na stejném DRM zařízení. Postup uživatelské instalace, autostartu a bezpečného návratu popisuje [OPERATIONS.md](OPERATIONS.md). Z celoobrazovkového okna lze při testu odejít pomocí Alt+F4 (pokud jej správce oken obsluhuje) nebo přes ukončení procesu z SSH.
 
 ## Ovládání
 
@@ -97,7 +99,7 @@ Každá aktivovaná aplikace má vlastní `QWebEngineView` s vlastním stavem st
 
 ## Testování
 
-Etapa 3: **38/38 testů prošlo**, včetně supervisoru, instalace/aktualizace/odinstalace a simulované obnovy ALSA. Ověřen byl i sestavený archiv po rozbalení. Podrobnosti a hardwarové limity: [OPERATIONS.md](OPERATIONS.md#ověření-a-akceptace).
+Etapa 3: **43/43 testů prošlo**, včetně supervisoru, instalace/aktualizace/odinstalace a simulované obnovy ALSA. Ověřen byl i sestavený archiv po rozbalení. Podrobnosti a hardwarové limity: [OPERATIONS.md](OPERATIONS.md#ověření-a-akceptace).
 
 ```sh
 python3 -m unittest discover -s tests -v
@@ -114,7 +116,7 @@ Offscreen test není akceptace na TV. Pokus spustit celé hlavní okno zde skon�
 
 ## Etapa 2: příprava dálkového ovladače
 
-Pro tuto implementaci použij existující **X11 relaci** s EWMH správcem oken. Samotné nastavení `QT_QPA_PLATFORM=xcb` v čisté Wayland relaci nestačí k ovládání nativních Wayland oken. Cílení používá `xdotool` a umístění `wmctrl`; příkazy mají omezený čas a běží bez shellu. Před každým stiskem se aktivuje a ověří vybrané TV okno. U cizí aplikace se navíc požaduje právě jedno viditelné okno patřící PID spuštěného procesu. Při nejednoznačnosti se nový vstup zablokuje. Relativní myš přesune sdílený kurzor do cíle, pokud se nachází mimo jeho obdélník.
+Pro tuto implementaci použij existující **X11 relaci**, včetně holého xinit bez správce oken. Samotné nastavení `QT_QPA_PLATFORM=xcb` v čisté Wayland relaci nestačí k ovládání nativních Wayland oken. Cílení používá `xdotool` a umístění `wmctrl`; příkazy mají omezený čas a běží bez shellu. Před každým stiskem se aktivuje a ověří vybrané TV okno. U cizí aplikace se navíc požaduje právě jedno viditelné okno patřící PID spuštěného procesu. Při nejednoznačnosti se nový vstup zablokuje. Relativní myš přesune sdílený kurzor do cíle, pokud se nachází mimo jeho obdélník.
 
 Závislosti instaluje `deploy/install.sh`. Přístup k virtuálnímu zařízení se nastavuje zvlášť, explicitním spuštěním:
 

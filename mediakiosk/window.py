@@ -13,11 +13,11 @@ from .cec import CecController
 from .displays import drm_connectors, output_loss_reason, connector_name
 from .input import InputManager
 from .remote import RemoteControlWidget
-from .external import ExternalApplication, focus_window, command
+from .external import ExternalApplication, focus_window, focused_window, command
 
 class ExternalWindow(QWidget):
     def __init__(self,on_close):
-        super().__init__(None); self.on_close=on_close; self.setWindowTitle('MediaKiosk – TV')
+        super().__init__(None); self.on_close=on_close; self.setWindowTitle('MediaKiosk – TV'); self.setWindowFlag(Qt.WindowType.FramelessWindowHint)
         self.layout=QVBoxLayout(self); self.layout.setContentsMargins(0,0,0,0)
     def closeEvent(self,event):
         event.ignore(); self.on_close()
@@ -26,6 +26,7 @@ class MainWindow(QMainWindow):
     def __init__(self,cfg,path=None,windowed=False):
         super().__init__(); self.cfg=cfg; self.path=path; self.windowed=windowed
         self.setWindowTitle('MediaKiosk'); self.resize(1024,600)
+        if not windowed:self.setWindowFlag(Qt.WindowType.FramelessWindowHint)
         self.output_screen=None; self.output_baseline={}; self.output_identity=None; self.output_epoch=0; self.cec_context=None
         self.watched_screens=set()
         self.external=False; self.current=None; self.selected=None; self.shutting=False
@@ -121,7 +122,7 @@ class MainWindow(QMainWindow):
         except (AttributeError,KeyError,ValueError):return False
     def check_input_focus(self):
         if not self.input.pressed:return
-        active=command('xdotool','getactivewindow')
+        active=focused_window()
         if active not in (str(int(self.winId())),str(self.target_id())):self.remote.reset()
     def focus_target(self):
         if not self.external or self.current is None or self.shutting:return False
@@ -214,7 +215,9 @@ class MainWindow(QMainWindow):
         s=self.local_screen(); self.winId()
         if s:self.windowHandle().setScreen(s); self.move(s.geometry().topLeft())
         if self.windowed:self.show()
-        else:self.showFullScreen()
+        else:
+            if s:self.setGeometry(s.geometry())
+            self.showFullScreen()
         self.windowHandle().screenChanged.connect(lambda _:self.update_switch())
         self.update_switch()
     def toggle_display(self):
@@ -230,6 +233,7 @@ class MainWindow(QMainWindow):
         self.output_screen=s; self.output_baseline=evidence
         self.output_identity=(s.manufacturer(),s.model(),s.serialNumber())
         self.tv.winId(); self.tv.windowHandle().setScreen(s); self.tv.move(s.geometry().topLeft())
+        self.tv.setGeometry(s.geometry())
         self.external=True; self.place_content(); self.tv.showFullScreen(); self.update_switch()
         QTimer.singleShot(500,self.check_placement)
     def check_placement(self):

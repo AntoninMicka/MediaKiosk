@@ -11,12 +11,32 @@ def command(*args):
         return None
 
 
+def focused_window():
+    # Bare xinit has no EWMH window manager and thus no _NET_ACTIVE_WINDOW.
+    return command('xdotool','getactivewindow') or command('xdotool','getwindowfocus')
+
+
 def focus_window(window):
-    if QApplication.platformName() != 'xcb' or not window:
-        return False
-    if command('xdotool','windowactivate','--sync',str(window)) is None:
-        return False
-    return command('xdotool','getactivewindow') == str(int(window))
+    if QApplication.platformName() != 'xcb' or not window:return False
+    managed = command('xdotool','getactivewindow') is not None
+    action = 'windowactivate' if managed else 'windowfocus'
+    if command('xdotool',action,'--sync',str(window)) is None:return False
+    return focused_window() == str(int(window))
+
+
+def place_window(window, geometry):
+    if command('xdotool','getactivewindow') is not None:
+        command('wmctrl','-ir',hex(window),'-b','remove,fullscreen')
+        return command('wmctrl','-ir',hex(window),'-e',f'0,{geometry.x()},{geometry.y()},{geometry.width()},{geometry.height()}') is not None
+    moved=command('xdotool','windowmove',str(window),str(geometry.x()),str(geometry.y()))
+    sized=command('xdotool','windowsize',str(window),str(geometry.width()),str(geometry.height()))
+    return moved is not None and sized is not None
+
+
+def park_window(window):
+    if command('xdotool','getactivewindow') is None:
+        return command('xdotool','windowunmap',str(window)) is not None
+    return command('xdotool','windowminimize',str(window)) is not None
 
 
 class ExternalApplication(QWidget):
@@ -67,9 +87,8 @@ class ExternalApplication(QWidget):
             if not external:
                 g=self.rect(); g.setTop(min(150,max(0,g.height()-50)))
                 g.moveTopLeft(self.mapToGlobal(g.topLeft()))
-            command('wmctrl','-ir',hex(self.target),'-b','remove,fullscreen')
-            placed=command('wmctrl','-ir',hex(self.target),'-e',f'0,{g.x()},{g.y()},{g.width()},{g.height()}')
-            if placed is None:self.status.setText('Přesun okna selhal: zkontroluj wmctrl / správce oken.')
+            if not place_window(self.target,g):self.status.setText('Přesun X11 okna selhal.')
+        command('xdotool','windowmap',str(self.target))
         focus_window(self.target)
     def stop(self):
         self.want_restart=False

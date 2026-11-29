@@ -1,6 +1,6 @@
-# MediaKiosk 0.3.0 – nasazení a provoz
+# MediaKiosk 0.3.1 – nasazení a provoz
 
-Implementace třetí etapy je připravena k praktické akceptaci. Žádný skript neupravuje moOde, jeho renderery, původní prohlížeč ani grafickou relaci. Veškeré nastavení uživatelského autostartu je výslovné. Philips FullHD plazma zatím nemá známý model a enkodér není vybraný; jejich skutečná funkčnost není potvrzená.
+Implementace třetí etapy je připravena k praktické akceptaci. moOde backend a renderery zůstávají samostatné. Na moOde se nahrazuje místní Chromium prostřednictvím samostatného systemd drop-inu pro xinit; původní služba a `.xinitrc` se nepřepisují. Profil se nejprve pouze připraví, jeho aktivace je samostatný krok. Philips FullHD plazma zatím nemá známý model a enkodér není vybraný; jejich skutečná funkčnost není potvrzená.
 
 ## Balíček a instalace
 
@@ -9,14 +9,14 @@ Na vývojovém stroji:
 ```sh
 python3 deploy/build-release.py
 cd dist
-sha256sum -c mediakiosk-0.3.0.tar.gz.sha256
+sha256sum -c mediakiosk-0.3.1.tar.gz.sha256
 ```
 
 Vznikne archiv Python zdrojů použitelný na ARM64 i PC, nikoli předinstalované Qt nebo ověřený obraz Raspberry Pi. Na cílovém Debianu/RPi OS s dostupnými balíčky:
 
 ```sh
-tar -xzf mediakiosk-0.3.0.tar.gz
-cd mediakiosk-0.3.0
+tar -xzf mediakiosk-0.3.1.tar.gz
+cd mediakiosk-0.3.1
 ./deploy/install.sh
 /usr/bin/python3 deploy/manage.py install
 ~/.local/bin/mediakiosk --windowed
@@ -26,7 +26,76 @@ cd mediakiosk-0.3.0
 
 Při aktualizaci nejdříve ukonči běžící kiosk (`--stop`), pak spusť instalátor z nově rozbaleného balíčku. Kopie se připraví vedle cíle a přepne přejmenováním. Cíl bez instalačního manifestu se nepřepisuje. Konfigurace a webová data se nekopírují ani nemažou. Uživatelský prefix není určen pro zápis jinými účty.
 
-## Autostart, restarty a návrat
+## moOde bez desktopu: náhrada místního prohlížeče
+
+Pro uživatelovu potvrzenou instalaci platí: `localdisplay.service`, `User=tonda`, `ExecStart=/usr/bin/xinit -- -nocursor`. X server spouští jako hlavního klienta `~/.xinitrc`, v němž běží Chromium v popředí. **XDG autostart zde nepoužívej. Neinstaluj desktop ani další compositor.** Samotné zabití Chromium může ukončit xinit i X server.
+
+Profil připrav pod účtem **tonda** po instalaci MediaKiosk. Skutečný soubor se čte na cílovém zařízení, nekopíruj z chatu text se ztracenými novými řádky:
+
+```sh
+mkdir -p "$HOME/.config/mediakiosk"
+systemctl cat localdisplay.service > "$HOME/.config/mediakiosk/localdisplay.effective.service"
+/usr/bin/python3 "$HOME/.local/lib/mediakiosk/deploy/moode.py" \
+  --xinitrc "$HOME/.xinitrc" \
+  --service-file "$HOME/.config/mediakiosk/localdisplay.effective.service" \
+  --unit localdisplay.service \
+  --output "$HOME/.config/mediakiosk/moode-profile"
+```
+
+Generátor ověří shodu uživatele služby s aktuálním účtem, xinit bez vlastního klienta a právě jeden samostatný foreground příkaz Chromium. Zachová serverové argumenty za `--`, tedy i potvrzené `-nocursor`. Nerozpoznaný profil odmítne místo odhadu. Existující výstupní složku nepřepisuje.
+
+Výstup obsahuje původní `.xinitrc`, snímek efektivní služby, manifest a `client.sh`. Klient zachovává původní přípravu/rotaci displeje, touch monitor i podmínky WebUI/Peppy. Přímo před původní Chromium vloží **foreground spuštění MediaKiosk přes Qt xcb**. Po ukončení MediaKiosk, chybě konfigurace nebo vyčerpání restartů pokračuje původním Chromium ve stejné X relaci. Původní `.xinitrc`, databáze moOde, audio služby ani vendor unit se nemění. Lokální WebUI musí být v moOde zapnuté; při zvoleném Peppy zůstává původní Peppy větev.
+
+Před aktivací zkontroluj rozdíl a výsledný drop-in:
+
+```sh
+diff -u "$HOME/.xinitrc" "$HOME/.config/mediakiosk/moode-profile/client.sh"
+cat "$HOME/.config/mediakiosk/moode-profile/90-mediakiosk.conf"
+```
+
+`diff` vrací 1 při nalezené změně, což je zde očekávané. Drop-in má zachovat účet tonda a změnit pouze klienta xinit:
+
+```ini
+[Service]
+# MediaKiosk managed moOde browser replacement
+ExecStart=
+ExecStart=/usr/bin/xinit "/home/tonda/.config/mediakiosk/moode-profile/client.sh" -- -nocursor
+```
+
+Aktivace na cílovém moOde (restartuje pouze místní zobrazovací relaci, obraz během toho krátce zhasne):
+
+```sh
+# Pokud tento soubor již existuje, nejdříve ho posuď; nepřepisuj jiný profil.
+test ! -e /etc/systemd/system/localdisplay.service.d/90-mediakiosk.conf && \
+  sudo install -D -m 0644 "$HOME/.config/mediakiosk/moode-profile/90-mediakiosk.conf" \
+  /etc/systemd/system/localdisplay.service.d/90-mediakiosk.conf
+# Pokračuj pouze po úspěšné instalaci správného drop-inu.
+sudo systemctl daemon-reload
+sudo systemctl restart localdisplay.service
+systemctl status localdisplay.service --no-pager
+```
+
+Příkaz `~/.local/bin/mediakiosk --stop` pak ukončí kiosk a klient pokračuje původním Chromium. **Nezastavuj celou localdisplay.service pro běžný návrat k prohlížeči**: tím bys zastavil i X server. Pro opětovný start kiosku v tomto profilu restartuj localdisplay.service.
+
+Trvalý návrat před odinstalací:
+
+```sh
+# cmp musí potvrdit, že odstraňuješ právě svůj nezměněný drop-in.
+sudo cmp "$HOME/.config/mediakiosk/moode-profile/90-mediakiosk.conf" \
+  /etc/systemd/system/localdisplay.service.d/90-mediakiosk.conf && \
+  sudo rm /etc/systemd/system/localdisplay.service.d/90-mediakiosk.conf
+# Po úspěšném odstranění:
+sudo systemctl daemon-reload
+sudo systemctl restart localdisplay.service
+```
+
+Neruš vendor službu ani ostatní drop-iny. Uživatelský odinstalátor odmítne odstranit aplikaci, dokud vidí aktivní drop-in MediaKiosk. Vygenerovaný klient je snímek původního skriptu: po aktualizaci moOde nebo změně jeho lokální zobrazovací konfigurace porovnej zdroj s uloženým originálem a připrav nový profil. Nepředpokládá se automatické přepsání spravovaného profilu.
+
+Na holém X11 aplikace používá frameless okna s explicitní geometrií. Bez EWMH window manageru cílení používá `windowfocus`/`getwindowfocus`, umístění `windowmove`/`windowsize` a parkování `windowunmap`; při návratu se stejné okno znovu mapuje. Tato cesta má automatické testy s nahrazenými X11 příkazy, skutečné X11/QtWebEngine na Raspberry Pi čeká na akceptaci.
+
+Referenční upstream: [služba localdisplay](https://github.com/moode-player/moode/blob/develop/lib/systemd/system/localdisplay.service), [xinitrc.default](https://github.com/moode-player/moode/blob/develop/home/xinitrc.default). Pro parametry konkrétní instalace je autoritou dodaný výpis, včetně jejího `-- -nocursor`.
+
+## Volitelný XDG autostart pro PC s desktopem
 
 Až po ručním ověření v grafické relaci:
 
@@ -116,7 +185,7 @@ Při startu, ztrátě mixeru ani jeho obnově se hlasitost automaticky nezapisuj
 sh -n deploy/install.sh deploy/setup-input.sh
 ```
 
-Při přípravě 0.3.0 prošlo 38/38 testů, kontrola syntaxe Pythonu, `sh -n` a `git diff --check`. U sestaveného archivu byl ověřen SHA-256 a po rozbalení instalace, vytvoření autostartu a odinstalace v dočasném prefixu.
+Při přípravě 0.3.1 prošlo 43/43 testů, kontrola syntaxe Pythonu, `sh -n` a `git diff --check`. U sestaveného archivu byl ověřen SHA-256 a po rozbalení instalace, vytvoření autostartu a odinstalace v dočasném prefixu.
 
 Automatické testy pokrývají čistou logiku, offscreen Qt, pomocné procesy a instalaci do dočasného prefixu. ALSA je při zkoušce obnovy nahrazena skutečně spuštěným testovacím `amixer` skriptem, nikoli fyzickým mixerem. Supervisor se testuje skutečným pomocným procesem bez GUI; výsledek nepotvrzuje akceptaci Qt WebEngine v grafické relaci. Čistý ARM64/PC systém, autostart při skutečném přihlášení, odpojení HDMI, Philips CEC, enkodér a renderery jsou otevřené hardwarové testy v TODO.md.
 

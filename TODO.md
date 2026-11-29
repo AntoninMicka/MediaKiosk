@@ -56,7 +56,9 @@ Akceptace: klávesnice a touchpad na malém displeji spolehlivě ovládají apli
 ## Etapa 3 – nasazení a provoz
 
 Dodaná implementace (návod: [OPERATIONS.md](OPERATIONS.md)):
-- [x] Přenositelný zdrojový balíček 0.3.0 a SHA-256, uživatelská instalace/aktualizace/odinstalace zachovávající data.
+- [x] Přenositelný zdrojový balíček 0.3.1 a SHA-256, uživatelská instalace/aktualizace/odinstalace zachovávající data.
+- [x] Profil pro moOde bez desktopu: náhrada Chromium v xinit, zachování serverových argumentů (-nocursor), přípravy displeje a původního browseru jako fallback; vendor soubory beze změny.
+- [x] X11 ovládání bez window manageru (focus, geometrie, parkování), frameless okna.
 - [x] Výslovný XDG autostart v existující grafické relaci, správce jedné relace, omezené restarty, stop/status a rotované logy.
 - [x] Ruční CEC detekce/příprava/dotazy/zapnutí/standby, časové limity, žádné Active Source/routing povely.
 - [x] Volitelné sledování CEC standby se spárováním adaptéru uživatelem a ochranou před opožděnými odpověďmi.

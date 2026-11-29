@@ -8,7 +8,7 @@ import shutil
 import sys
 
 ROOT = Path(__file__).resolve().parent.parent
-VERSION = '0.3.0'
+VERSION = '0.3.1'
 CONTENT = ('main.py','mediakiosk','config','deploy','tests','README.md','OPERATIONS.md','TODO.md','requirements.txt')
 
 
@@ -80,6 +80,9 @@ def disable(prefix):
 def uninstall(prefix):
     target = prefix/'lib/mediakiosk'; launcher = prefix/'bin/mediakiosk'
     if not (target/'.mediakiosk-install.json').is_file():raise ValueError('Chybí instalační manifest.')
+    for override in Path('/etc/systemd/system').glob('*.service.d/90-mediakiosk.conf'):
+        if str(prefix/'lib/mediakiosk') in override.read_text() or 'MediaKiosk managed moOde browser replacement' in override.read_text():
+            raise ValueError('Nejdříve vrať moOde browser odstraněním vlastního drop-inu podle OPERATIONS.md: '+str(override))
     # Ask the running supervisor to finish, wait for cleanup before removing its sources.
     import subprocess
     subprocess.run(['/usr/bin/python3',str(target/'deploy/session.py'),'--stop'],check=True)
