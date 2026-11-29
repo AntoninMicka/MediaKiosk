@@ -1,6 +1,8 @@
-# MediaKiosk – etapa 2 (implementace pro X11, akceptace otevřena)
+# MediaKiosk 0.3.0 – nasazení a provoz (akceptace otevřena)
 
 Samostatný celoobrazovkový multimediální frontend pro Raspberry Pi 5 (a běžný Linux PC). Python 3 + PySide6 / Qt Widgets. moOde zůstává nezměněné: jeho webové rozhraní je pouze jedna z konfigurovatelných aplikací.
+
+Podrobnosti třetí etapy: **[Instalace balíčku, autostart, logy, HDMI-CEC, hotplug a enkodér](OPERATIONS.md)**. CEC a enkodér jsou standardně vypnuté; skutečný Philips model a hardware čekají na ověření.
 
 ## Instalace a první spuštění
 
@@ -12,10 +14,10 @@ cd MediaKiosk
 /usr/bin/python3 main.py --windowed
 ```
 
-Skript pouze instaluje systémové závislosti, nenastavuje autostart, nevypíná stávající lokální prohlížeč ani neupravuje moOde. Balíčky lze nainstalovat i přímo:
+Skript pouze instaluje systémové závislosti, sám nenastavuje autostart, nevypíná stávající lokální prohlížeč ani neupravuje moOde. Balíčky lze nainstalovat i přímo:
 
 ```sh
-sudo apt install python3 python3-pyside6.qtwidgets python3-pyside6.qtwebenginewidgets alsa-utils qt6-wayland python3-evdev xdotool wmctrl
+sudo apt install python3 python3-pyside6.qtwidgets python3-pyside6.qtwebenginewidgets alsa-utils qt6-wayland python3-evdev xdotool wmctrl v4l-utils
 ```
 
 PySide6 QtWebEngineWidgets je v Debianu Trixie dostupný i pro arm64: https://packages.debian.org/trixie/python3-pyside6.qtwebenginewidgets . Instalace na konkrétní verzi moOde / Raspberry Pi OS není laboratorně ověřena.
@@ -28,7 +30,7 @@ Po prvním ověření lze spustit celoobrazovkově:
 /usr/bin/python3 main.py
 ```
 
-V moOde se ujisti, že jeho původní lokální prohlížeč již nezabírá displej. Zatím ho ukonči ručně nebo použij jeho vlastní nastavení lokálního UI, pokud je dostupné. Zachovej běžící grafickou relaci. Nespouštěj současně headless compositor LIVI na stejném DRM zařízení. Automatické spuštění kiosku je etapa 3. Z celoobrazovkového okna lze při testu odejít pomocí Alt+F4 (pokud jej správce oken obsluhuje) nebo přes ukončení procesu z SSH.
+V moOde se ujisti, že jeho původní lokální prohlížeč již nezabírá displej. Zatím ho ukonči ručně nebo použij jeho vlastní nastavení lokálního UI, pokud je dostupné. Zachovej běžící grafickou relaci. Nespouštěj současně headless compositor LIVI na stejném DRM zařízení. Postup uživatelské instalace, autostartu a bezpečného návratu popisuje [OPERATIONS.md](OPERATIONS.md). Z celoobrazovkového okna lze při testu odejít pomocí Alt+F4 (pokud jej správce oken obsluhuje) nebo přes ukončení procesu z SSH.
 
 ## Ovládání
 
@@ -94,6 +96,8 @@ Každá aktivovaná aplikace má vlastní `QWebEngineView` s vlastním stavem st
 - Pro reset konfigurace ukonči aplikaci a přejmenuj uživatelský config. Webové přihlášení zůstane, pokud neodstraníš browser data.
 
 ## Testování
+
+Etapa 3: **38/38 testů prošlo**, včetně supervisoru, instalace/aktualizace/odinstalace a simulované obnovy ALSA. Ověřen byl i sestavený archiv po rozbalení. Podrobnosti a hardwarové limity: [OPERATIONS.md](OPERATIONS.md#ověření-a-akceptace).
 
 ```sh
 python3 -m unittest discover -s tests -v

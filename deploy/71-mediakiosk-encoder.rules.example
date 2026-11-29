@@ -1,0 +1,6 @@
+# EXAMPLE ONLY: replace the exact device name after inspecting the actual encoder.
+# sudo groupadd -f mediakiosk-encoder
+# sudo usermod -aG mediakiosk-encoder YOUR_USER
+# Install this rule only AFTER replacing the placeholder, then reload udev and reconnect.
+# Never use a blanket rule for all /dev/input/event* or world-writable permissions.
+SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="REPLACE_WITH_EXACT_DEDICATED_ENCODER_NAME", GROUP="mediakiosk-encoder", MODE="0660", SYMLINK+="input/mediakiosk-encoder"

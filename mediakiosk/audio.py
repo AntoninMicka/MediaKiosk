@@ -8,6 +8,7 @@ class AudioManager(QObject):
     available = Signal(bool)
     def __init__(self, config, parent=None):
         super().__init__(parent)
+        self.stopped = False
         self.config = dict(config)
         self.state = None
         self.pending = None
@@ -34,12 +35,12 @@ class AudioManager(QObject):
         self.available.emit(False)
         self.poll()
     def run(self, action):
-        if self.job is not None: return
+        if self.stopped or self.job is not None: return
         self.job = (self.generation,action)
         self.proc.start('amixer',args(self.config['card'],self.config['control'],*action))
         self.timeout.start()
     def poll(self):
-        if self.job is not None: return
+        if self.stopped or self.job is not None: return
         if self.pending is not None:
             action,self.pending = self.pending,None
             self.run(action)
@@ -50,6 +51,14 @@ class AudioManager(QObject):
         self.restore = None
         self.pending = ('sset',f'{value}%')
         self.poll()
+    def adjust_volume(self,delta):
+        if self.state is None or self.stopped:return
+        # Merge rapid encoder/button steps with the most recent requested value.
+        action = self.pending or (self.job[1] if self.job else None)
+        base = self.state.volume
+        if action and action[0]=='sset' and action[1].endswith('%'):
+            base = int(action[1][:-1])
+        self.set_volume(base+delta)
     def toggle_mute(self):
         if self.state is None: return
         if self.state.muted is not None:
@@ -89,7 +98,7 @@ class AudioManager(QObject):
                 msg += ' · Mute = minimum, nikoli garantované ticho'
             self.status.emit(msg)
         except ValueError as ex:
-            self.state = self.restore = None
+            self.pending = self.state = self.restore = None
             self.available.emit(False)
             self.status.emit(str(ex))
         if self.pending is not None: self.poll()
@@ -99,6 +108,7 @@ class AudioManager(QObject):
             self.available.emit(False)
             self.status.emit('Nelze spustit amixer (balíček alsa-utils).')
     def stop(self):
+        self.stopped = True
         self.poller.stop(); self.timeout.stop()
         self.pending = None
         if self.proc.state() != QProcess.ProcessState.NotRunning:

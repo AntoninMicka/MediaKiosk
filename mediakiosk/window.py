@@ -1,5 +1,6 @@
 from pathlib import Path
 import os
+import logging
 from PySide6.QtCore import Qt,QTimer,QSignalBlocker
 from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QGridLayout,QVBoxLayout,QHBoxLayout,
     QStackedWidget,QLabel,QPushButton,QSlider,QScrollArea,QMessageBox,QDialog,QSizePolicy,QFrame)
@@ -7,6 +8,9 @@ from .browser import ApplicationManager
 from .audio import AudioManager
 from .settings import SettingsDialog
 from .config import save
+from .hardware import HardwareController
+from .cec import CecController
+from .displays import drm_connectors, output_loss_reason, connector_name
 from .input import InputManager
 from .remote import RemoteControlWidget
 from .external import ExternalApplication, focus_window, command
@@ -22,6 +26,8 @@ class MainWindow(QMainWindow):
     def __init__(self,cfg,path=None,windowed=False):
         super().__init__(); self.cfg=cfg; self.path=path; self.windowed=windowed
         self.setWindowTitle('MediaKiosk'); self.resize(1024,600)
+        self.output_screen=None; self.output_baseline={}; self.output_identity=None; self.output_epoch=0; self.cec_context=None
+        self.watched_screens=set()
         self.external=False; self.current=None; self.selected=None; self.shutting=False
         self.host=QWidget(); self.setCentralWidget(self.host); grid=QGridLayout(self.host)
         grid.setContentsMargins(4,4,4,4); grid.setSpacing(4)
@@ -48,6 +54,10 @@ class MainWindow(QMainWindow):
         self.audio=AudioManager(cfg['audio'],self)
         self.audio.changed.connect(self.update_volume); self.audio.available.connect(self.enable_volume); self.audio.status.connect(self.audio_status)
         self.slider.valueChanged.connect(self.slider_changed); self.plus.clicked.connect(lambda:self.step_volume(5)); self.minus.clicked.connect(lambda:self.step_volume(-5)); self.mute.clicked.connect(self.audio.toggle_mute)
+        self.hardware_status='Enkodér: vypnutý'
+        self.hardware=HardwareController(cfg.get('hardware',{}),self)
+        self.hardware.turn.connect(self.audio.adjust_volume); self.hardware.mute.connect(self.audio.toggle_mute)
+        self.hardware.status.connect(self.set_hardware_status)
         self.enable_volume(False)
         # Bottom bar scrolls, settings and TV switch remain fixed.
         bottom=QWidget(); bottom.setFixedHeight(64); bl=QHBoxLayout(bottom); bl.setContentsMargins(0,0,0,0); bl.setSpacing(4)
@@ -59,9 +69,38 @@ class MainWindow(QMainWindow):
         self.buttons={}
         self.focus_timer=QTimer(self); self.focus_timer.setInterval(200)
         self.focus_timer.timeout.connect(self.check_input_focus); self.focus_timer.start()
+        self.cec=CecController(self); self.cec.power.connect(self.cec_power)
+        self.cec_timer=QTimer(self); self.cec_timer.setInterval(10000)
+        self.cec_timer.timeout.connect(self.poll_tv_power); self.cec_timer.start()
+        self.display_timer=QTimer(self); self.display_timer.setInterval(1000)
+        self.display_timer.timeout.connect(self.ensure_screen); self.display_timer.start()
+        for screen in QApplication.screens():self.watch_screen(screen)
         self.apply_apps()
         QApplication.instance().screenAdded.connect(self.screens_changed); QApplication.instance().screenRemoved.connect(self.screen_removed)
         self.setStyleSheet('''QMainWindow,QWidget{background:#181b20;color:#e5e9ef;font-size:15px;} QPushButton{background:#303742;border:1px solid #49515d;border-radius:5px;padding:6px;min-height:30px;} QPushButton:checked{background:#33577c;} QPushButton:disabled{color:#777;background:#24272c;} QLineEdit,QComboBox,QSpinBox,QListWidget{background:#222832;border:1px solid #49515d;padding:4px;} QSlider::groove:vertical{background:#353e49;width:10px;border-radius:5px;} QSlider::handle:vertical{background:#89b7e5;height:22px;margin:0 -7px;border-radius:7px;}''')
+    def poll_tv_power(self):
+        cec=self.cfg.get('cec',{})
+        if not self.shutting and self.external and cec.get('monitorPower') and cec.get('device'):
+            if self.cec.running:return
+            self.cec_context=(cec['device'],self.output_epoch)
+            self.cec.run(cec['device'],'power')
+    def cec_power(self,state):
+        cfg=self.cfg.get('cec',{})
+        if self.external and cfg.get('monitorPower') and self.cec_context==(cfg.get('device'),self.output_epoch) and state=='standby':
+            self.fallback_local('TV hlásí standby přes vybraný CEC adaptér.')
+    def set_hardware_status(self,message):
+        self.hardware_status=message; logging.getLogger(__name__).info(message)
+    def watch_screen(self,screen):
+        if screen in self.watched_screens:return
+        self.watched_screens.add(screen)
+        screen.geometryChanged.connect(self.display_geometry_changed)
+        screen.availableGeometryChanged.connect(self.display_geometry_changed)
+    def display_geometry_changed(self,*args):
+        QTimer.singleShot(0,self.ensure_screen)
+        if self.external and self.current and self.output_screen in QApplication.screens():
+            self.remote.reset()
+            self.tv.setGeometry(self.output_screen.geometry())
+            if isinstance(self.current,ExternalApplication):self.current.set_external(True)
     def target_id(self):
         if not self.external or self.current is None:return None
         return self.current.target if isinstance(self.current,ExternalApplication) else int(self.tv.winId())
@@ -120,7 +159,7 @@ class MainWindow(QMainWindow):
             with QSignalBlocker(self.slider): self.slider.setValue(limit)
         self.audio.set_volume(value)
     def step_volume(self,d):
-        if self.audio.state is not None:self.audio.set_volume(self.audio.state.volume+d)
+        self.audio.adjust_volume(d)
     def apply_apps(self):
         old=self.selected; was_external=self.external
         if self.current:
@@ -183,6 +222,13 @@ class MainWindow(QMainWindow):
         if self.current is None or not self.current.spec['allowExternalDisplay']:return
         s=self.external_screen()
         if s is None:return
+        evidence=drm_connectors(); entry=evidence.get(connector_name(s.name()))
+        if entry and entry['status']=='disconnected':
+            QMessageBox.information(self,'Výstup','Vybraný fyzický výstup je odpojen.'); return
+        self.statusBar().hide()
+        self.output_epoch+=1
+        self.output_screen=s; self.output_baseline=evidence
+        self.output_identity=(s.manufacturer(),s.model(),s.serialNumber())
         self.tv.winId(); self.tv.windowHandle().setScreen(s); self.tv.move(s.geometry().topLeft())
         self.external=True; self.place_content(); self.tv.showFullScreen(); self.update_switch()
         QTimer.singleShot(500,self.check_placement)
@@ -192,23 +238,42 @@ class MainWindow(QMainWindow):
     def return_local(self):
         if not self.external:return
         self.remote.reset()
-        self.external=False; self.place_content(); self.tv.hide(); self.update_switch()
+        self.output_epoch+=1
+        self.external=False; self.output_screen=None; self.output_identity=None; self.output_baseline={}
+        self.place_content(); self.tv.hide(); self.update_switch()
     def update_switch(self):
         self.switch.setText('← Zpět' if self.external else 'TV →'); self.switch.setCheckable(True); self.switch.setChecked(self.external)
         self.switch.setEnabled(self.external or bool(self.current and self.current.spec['allowExternalDisplay'] and self.external_screen()))
-    def screens_changed(self,*args):self.update_switch()
-    def screen_removed(self,s):
-        if self.external:QTimer.singleShot(0,self.ensure_screen)
-        QTimer.singleShot(0,self.update_switch)
+    def screens_changed(self,screen):
+        self.watch_screen(screen); self.update_switch()
+    def screen_removed(self,screen):
+        self.watched_screens.discard(screen)
+        if self.external and screen==self.output_screen:self.fallback_local('TV výstup zmizel z grafické relace.')
+        QTimer.singleShot(0,self.ensure_screen); QTimer.singleShot(0,self.update_switch)
+    def fallback_local(self,reason):
+        logging.getLogger(__name__).warning('Návrat na lokální výstup: %s',reason)
+        self.return_local(); self.statusBar().show(); self.statusBar().showMessage(reason,15000)
     def ensure_screen(self):
-        if self.external and (self.external_screen() is None or self.tv.screen()==self.screen()):self.return_local()
+        if self.shutting or not self.external:return
+        if self.output_screen not in QApplication.screens():
+            self.fallback_local('Vybraný TV výstup není dostupný.'); return
+        screen=self.output_screen
+        if screen==self.screen() or self.tv.screen()!=screen or screen.geometry().isEmpty():
+            self.fallback_local('TV okno již není na vybraném samostatném výstupu.'); return
+        identity=(screen.manufacturer(),screen.model(),screen.serialNumber())
+        reason=output_loss_reason(screen.name(),self.output_baseline,drm_connectors())
+        if reason or identity!=self.output_identity:
+            self.fallback_local(reason or 'Změnila se identita TV.'); return
+        if screen.geometry().intersects(self.screen().geometry()):
+            self.fallback_local('Výstupy se překrývají; použij rozšířenou plochu.')
     def settings(self):
         self.remote.reset()
         dlg=SettingsDialog(self.cfg,self)
         if dlg.exec()!=QDialog.DialogCode.Accepted:return
         try:save(dlg.cfg,self.path)
         except (OSError,ValueError) as ex:QMessageBox.warning(self,'Chyba uložení',str(ex));return
-        self.cfg=dlg.cfg; self.audio.configure(self.cfg['audio']); self.apply_apps()
+        self.cfg=dlg.cfg; self.audio.configure(self.cfg['audio']); self.hardware.configure(self.cfg.get('hardware',{})); self.apply_apps()
         # Display selection only affects next explicit move, local placement next startup.
     def closeEvent(self,event):
-        self.shutting=True; self.focus_timer.stop(); self.remote.reset(); self.input.close(); self.return_local(); self.audio.stop(); self.apps.shutdown(); self.tv.hide(); self.tv.deleteLater(); super().closeEvent(event)
+        if self.shutting:event.accept(); return
+        self.shutting=True; self.display_timer.stop(); self.cec_timer.stop(); self.cec.stop(); self.hardware.stop(); self.focus_timer.stop(); self.remote.reset(); self.input.close(); self.return_local(); self.audio.stop(); self.apps.shutdown(); self.tv.hide(); self.tv.deleteLater(); super().closeEvent(event)

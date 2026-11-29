@@ -40,5 +40,16 @@
   "display": {
     "local": "",
     "external": ""
+  },
+  "hardware": {
+    "device": "",
+    "step": 2,
+    "relativeCode": 7,
+    "muteCode": 113,
+    "invert": false
+  },
+  "cec": {
+    "device": "",
+    "monitorPower": false
   }
 }

@@ -1,0 +1,123 @@
+# MediaKiosk 0.3.0 – nasazení a provoz
+
+Implementace třetí etapy je připravena k praktické akceptaci. Žádný skript neupravuje moOde, jeho renderery, původní prohlížeč ani grafickou relaci. Veškeré nastavení uživatelského autostartu je výslovné. Philips FullHD plazma zatím nemá známý model a enkodér není vybraný; jejich skutečná funkčnost není potvrzená.
+
+## Balíček a instalace
+
+Na vývojovém stroji:
+
+```sh
+python3 deploy/build-release.py
+cd dist
+sha256sum -c mediakiosk-0.3.0.tar.gz.sha256
+```
+
+Vznikne archiv Python zdrojů použitelný na ARM64 i PC, nikoli předinstalované Qt nebo ověřený obraz Raspberry Pi. Na cílovém Debianu/RPi OS s dostupnými balíčky:
+
+```sh
+tar -xzf mediakiosk-0.3.0.tar.gz
+cd mediakiosk-0.3.0
+./deploy/install.sh
+/usr/bin/python3 deploy/manage.py install
+~/.local/bin/mediakiosk --windowed
+```
+
+`deploy/install.sh` přes sudo instaluje systémové závislosti včetně v4l-utils. Neaktivuje uinput, enkodér ani autostart. Uživatelský instalátor kopíruje aplikaci do `~/.local/lib/mediakiosk` a launcher do `~/.local/bin/mediakiosk`. Alternativu určuje `--prefix /absolutní/cesta`; stejný prefix musíš uvádět při všech dalších akcích. Launcher nepoužívá shell, zvládá mezery v cestě a spouští `/usr/bin/python3`.
+
+Při aktualizaci nejdříve ukonči běžící kiosk (`--stop`), pak spusť instalátor z nově rozbaleného balíčku. Kopie se připraví vedle cíle a přepne přejmenováním. Cíl bez instalačního manifestu se nepřepisuje. Konfigurace a webová data se nekopírují ani nemažou. Uživatelský prefix není určen pro zápis jinými účty.
+
+## Autostart, restarty a návrat
+
+Až po ručním ověření v grafické relaci:
+
+```sh
+/usr/bin/python3 deploy/manage.py enable-autostart
+```
+
+Vznikne `$XDG_CONFIG_HOME/autostart/mediakiosk.desktop` (výchozí `~/.config/autostart/mediakiosk.desktop`). Aplikaci spustí příští grafické přihlášení se skutečným DISPLAY/Wayland prostředím. Nezakládá se systémová služba ani nová grafická relace; není nutné přenášet prostředí přes user systemd. Relace musí podporovat XDG autostart; na ručně sestaveném Labwc je třeba ověřit, že jeho session launcher XDG autostart skutečně provádí. Samotný Labwc konfigurátor se tímto nástrojem neupravuje.
+
+Správce relace:
+
+- odmítá root a start bez DISPLAY/WAYLAND_DISPLAY;
+- drží zámek jedné relace uživatele (používej launcher, nespouštěj vedle něj přímo `main.py`);
+- po pádu čeká 2, 4, 8 a 10 sekund; pátý pád během 60 sekund ukončí restarty;
+- po normálním ukončení ani chybě konfigurace (kód 2) nerestartuje;
+- při zastavení pošle SIGTERM skupině GUI/procesů, čeká nejvýše 5 sekund a zbývající procesy ukončí SIGKILL;
+- neobnovuje hlasitost ani nepřepíná obsah na TV při novém spuštění.
+
+```sh
+~/.local/bin/mediakiosk --status
+~/.local/bin/mediakiosk --stop
+/usr/bin/python3 deploy/manage.py disable-autostart
+```
+
+`--stop` lze použít i z SSH stejného uživatele. Bez XDG_RUNTIME_DIR používá správce zámek v uživatelském state adresáři; při SSH do běžící desktopové relace použij její XDG_RUNTIME_DIR, pokud jej SSH nepřevzalo. Ovládání používá souborový zámek a požadavek s identifikátorem konkrétní relace, nikoli socket, shell nebo zasílání signálu PID z neověřeného souboru.
+
+Bezpečný návrat k moOde: vypni autostart kiosku, ukonči jej, pak spusť původní lokální prohlížeč stejným nastavením/nástrojem moOde, kterým byl při instalaci ručně vypnut. Jeho původní stav si před pokusem zaznamenej. Názvy služeb se liší podle instalace; kiosk žádnou z nich nevypíná a nesmí se ukončovat compositor nebo celá grafická relace.
+
+## Logy, záloha a odinstalace
+
+Logy launcheru a stdout/stderr GUI: `$XDG_STATE_HOME/mediakiosk/session.log` (výchozí `~/.local/state/mediakiosk/session.log`), maximálně 2 MiB + tři rotované soubory. Přímé spuštění `main.py` loguje do terminálu. U libovolných externích aplikací se zatím uchovává stav a návratový kód, jejich stdout/stderr se nearchivují.
+
+Před zálohou aplikaci ukonči. Zálohuj samostatně:
+
+- konfiguraci: `$XDG_CONFIG_HOME/mediakiosk/config.json`;
+- browser profil: `$XDG_DATA_HOME/mediakiosk/browser`;
+- případné vlastní profily externích prohlížečů podle jejich argumentů;
+- vlastní udev pravidla a zvolené ALSA/CEC/displejové nastavení.
+
+Výchozí XDG cesty jsou `~/.config`, `~/.local/share` a `~/.local/state`. Při obnově zapisuj profil pouze do zastaveného kiosku. Záloha browser profilu obsahuje přihlášení, patří tedy jen příslušnému uživateli.
+
+```sh
+/usr/bin/python3 deploy/manage.py uninstall
+```
+
+Odinstalátor ukončí relaci, odstraní vlastní autostart, launcher a instalační adresář. Zachová konfiguraci, přihlášení i logy. Systémové balíčky, skupiny a výslovně instalovaná udev pravidla ponechá, protože mohou být sdílené. Nepotřebné `70-mediakiosk-uinput.rules`/vlastní encoder pravidlo případně odstraň samostatně přes sudo, odeber příslušné členství ve skupině a znovu se přihlas. Nemaž pravidla ostatních zařízení ani balíčky používané moOde.
+
+## Displeje a HDMI hotplug
+
+Ruční výběr TV připne konkrétní QScreen a jeho identitu. Signály změny geometrie aktualizují umístění stávajícího okna; jednou za sekundu se kontroluje původní výstup a čte `/sys/class/drm/card*-*/status` a EDID. Odpojení, zmizení původní obrazovky, změna dostupné EDID identity, nesprávné umístění nebo překrývající se displeje vrátí stejný obsah lokálně a uvolní vstupy. Jiný třetí monitor nenahradí vybranou TV. Návrat TV nezpůsobí automatický přesun zpět.
+
+EDID hash je pouze interní identifikace fyzického displeje; neslouží jako uživatelské ovládání. Chybějící/nečitelná sysfs data sama o sobě nejsou důkazem odpojení. Stejná jména konektorů na více DRM kartách se nevyhodnocují jako jednoznačná. Wayland může poskytovat odlišná jména nebo skrývat fyzický výstup; tehdy je k dispozici jen důkaz QScreen a volitelně CEC. Reparenting webového widgetu a přesun cizích oken je stále nutné ověřit na cílovém compositoru.
+
+Některá TV ve standby zachovává EDID/HPD a QScreen; pouhý hotplug pak vypnutí nepozná. Pro takový případ je k dispozici volitelné čtení CEC power status níže. TV, která nezpřístupní změnu přes Qt/DRM ani CEC, nemůže být spolehlivě detekována touto implementací.
+
+## Philips TV a HDMI-CEC
+
+Nastavení → TV / CEC:
+
+1. „Najít adaptéry“ vypíše `/dev/cecN`, neodesílá zapnutí ani přepnutí vstupu.
+2. „Adaptér“ přečte schopnosti a adresy zvoleného adaptéru.
+3. „Připravit“ výslovně nastaví adaptér jako CEC Playback s názvem MediaKiosk. Nedělej to na adaptéru spravovaném jinou aktivní aplikací.
+4. „Zjistit TV“ požádá TV na logické adrese 0 o stav napájení, výrobce, CEC verzi a OSD jméno. Odpověď nebo konkrétní chyba se zobrazí v dialogu.
+5. „Zapnout TV“ odešle Image View On, „Standby TV“ odešle Standby. Obě akce jsou pouze ruční, mají časový limit 8 sekund a samy nepřesunou obsah kiosku.
+
+Neposílá se Active Source ani routing/source selection. **TV přesto může sama při Image View On změnit zdroj podle vlastního nastavení.** Před použitím to ověř na konkrétním Philips modelu. Označení „FullHD plazma“ nestačí k potvrzení přítomnosti CEC/EasyLink, podpory buzení nebo zachování HDMI ve standby. Chybějící `/dev/cecN` může znamenat nepodporovaný adaptér či ovladač; bez hardwaru se nesnažíme přidávat oprávnění naslepo. `cec-ctl` musí mít přístup k vybranému zařízení podle oprávnění distribuce, GUI nesmí běžet jako root.
+
+Volba „Hlídání standby“ je standardně vypnutá. Zapni ji pouze po ověření, že zvolený CEC adaptér skutečně ovládá **vybraný TV výstup**. Při TV režimu se pak jednou za 10 s čte stav napájení. Potvrzené standby vyvolá lokální návrat, neodpovídající/neurčitý stav ne. Neodesílají se automatické povely napájení ani přípravy adaptéru. Opožděná odpověď z předchozí relace výstupu je ignorována.
+
+## Hardwarový enkodér a bezpečná hlasitost
+
+Podporovaný vstup je vyhrazené Linux evdev zařízení s relativní osou (výchozí REL_DIAL = 7) a tlačítkem (výchozí KEY_MUTE = 113). Surové GPIO kontakty vyžadují nejprve vhodný ovladač/Device Tree podle vybraného hardwaru; žádné piny ani overlay zatím nejsou předpokládány.
+
+Nastavení → Enkodér: prázdné zařízení znamená vypnuto. Po výběru hardwaru zadej stabilní `/dev/input/by-id/...` nebo vlastní symlink, krok 1–10 %, REL/KEY kódy a případné obrácení směru. Vybrané zařízení se výhradně zachytí (`grab`), aby desktop paralelně neřídil jiný mixer. Proto nepoužívej běžnou klávesnici ani myš. Po odpojení se přístup zavře; opětovné otevření stejné cesty se zkouší každé 2 sekundy. Chybné/nepřístupné zařízení nezmění ALSA hlasitost.
+
+Vzor `deploy/71-mediakiosk-encoder.rules.example` **se automaticky neinstaluje**. Až s konkrétním enkodérem zjisti přesné jméno pomocí `udevadm info --attribute-walk --name=/dev/input/eventN`, vytvoř cílenou skupinu/pravidlo a dej přístup pouze danému zařízení. Nepoužívej world-writable event zařízení ani plošné členství ve skupině input.
+
+Enkodér volá stejný `AudioManager.adjust_volume` / `toggle_mute` jako GUI. Rychlé kroky se skládají s čekajícím požadavkem, příkazy respektují limit. Tlačítko reaguje jen na stisk, ignoruje autorepeat a filtruje odskoky 250 ms. SYN_DROPPED zahodí neplatné události do další synchronizace. Zavření kiosku zařízení uvolní.
+
+Při startu, ztrátě mixeru ani jeho obnově se hlasitost automaticky nezapisuje. Chyba mixeru zahodí čekající změnu; obnova znovu jen čte. Překročení limitu jiným rendererem se ukáže jako konflikt, kiosk hodnotu automaticky nepřepisuje. Stále platí praktické ověření MPD/Bluetooth/Spotify Connect/AirPlay/webové audio. Pokud nemají společný nezávislý master, je nutné posoudit samostatný koncový hardwarový mixer/zesilovač. Tato implementace nemění audio routování moOde.
+
+## Ověření a akceptace
+
+```sh
+/usr/bin/python3 -m unittest discover -s tests -v
+/usr/bin/python3 -m compileall -q main.py mediakiosk deploy tests
+sh -n deploy/install.sh deploy/setup-input.sh
+```
+
+Při přípravě 0.3.0 prošlo 38/38 testů, kontrola syntaxe Pythonu, `sh -n` a `git diff --check`. U sestaveného archivu byl ověřen SHA-256 a po rozbalení instalace, vytvoření autostartu a odinstalace v dočasném prefixu.
+
+Automatické testy pokrývají čistou logiku, offscreen Qt, pomocné procesy a instalaci do dočasného prefixu. ALSA je při zkoušce obnovy nahrazena skutečně spuštěným testovacím `amixer` skriptem, nikoli fyzickým mixerem. Supervisor se testuje skutečným pomocným procesem bez GUI; výsledek nepotvrzuje akceptaci Qt WebEngine v grafické relaci. Čistý ARM64/PC systém, autostart při skutečném přihlášení, odpojení HDMI, Philips CEC, enkodér a renderery jsou otevřené hardwarové testy v TODO.md.
+
+Použité specifikace: [XDG autostart](https://specifications.freedesktop.org/autostart/latest/), [Desktop Entry Exec](https://specifications.freedesktop.org/desktop-entry/latest/exec-variables.html), [Qt QScreen](https://doc.qt.io/qt-6/qscreen.html), [Linux HDMI-CEC](https://kernel.org/doc/html/latest/admin-guide/media/cec.html).

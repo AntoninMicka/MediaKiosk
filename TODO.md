@@ -55,6 +55,18 @@ Akceptace: klávesnice a touchpad na malém displeji spolehlivě ovládají apli
 
 ## Etapa 3 – nasazení a provoz
 
+Dodaná implementace (návod: [OPERATIONS.md](OPERATIONS.md)):
+- [x] Přenositelný zdrojový balíček 0.3.0 a SHA-256, uživatelská instalace/aktualizace/odinstalace zachovávající data.
+- [x] Výslovný XDG autostart v existující grafické relaci, správce jedné relace, omezené restarty, stop/status a rotované logy.
+- [x] Ruční CEC detekce/příprava/dotazy/zapnutí/standby, časové limity, žádné Active Source/routing povely.
+- [x] Volitelné sledování CEC standby se spárováním adaptéru uživatelem a ochranou před opožděnými odpověďmi.
+- [x] Připnutí původního TV výstupu, Qt geometrie/hotplug a čtení fyzického DRM/EDID; fallback bez automatického návratu na TV.
+- [x] Volitelný evdev enkodér s cíleným zařízením, grab, obnovením připojení a společným master backendem.
+- [x] Skládání rychlých kroků hlasitosti, zahození čekajících zápisů při chybě mixeru, žádný zápis při startu/obnově.
+- [x] Dokumentace záloh, návratu k původnímu prohlížeči a cíleného udev pravidla enkodéru.
+
+Praktická akceptace (původní požadavky; zatím neuzavírat podle unit testů):
+
 - [ ] Autostart ve skutečné grafické relaci (XDG autostart nebo user systemd s importem Wayland/X11 prostředí), restart při pádu, logy a odinstalace. Nevypínat grafickou relaci moOde; dokumentovat bezpečný návrat k původnímu prohlížeči.
 - [ ] HDMI-CEC: detekovat adaptéry a schopnosti konkrétní plazmové TV, manuální zapnutí/vypnutí; nepřepínat automaticky zdroj ani výstup bez souhlasu uživatele.
 - [ ] Robustní hotplug: TV vypnutá, připojení/odpojení, změna rozlišení, EDID, detekce fyzického displeje, fallback na lokální výstup. Nepřesouvat zpět na TV automaticky.

@@ -2,9 +2,10 @@ import json
 from copy import deepcopy
 from PySide6.QtWidgets import (QDialog,QDialogButtonBox,QVBoxLayout,QHBoxLayout,QFormLayout,
     QWidget,QTabWidget,QListWidget,QListWidgetItem,QPushButton,QLineEdit,QCheckBox,QComboBox,
-    QSpinBox,QLabel,QMessageBox,QInputDialog,QApplication)
+    QSpinBox,QLabel,QMessageBox,QInputDialog,QApplication,QPlainTextEdit)
 from PySide6.QtCore import Qt
 from .config import catalog,new_app,validate
+from .cec import CecController
 
 class SettingsDialog(QDialog):
     def __init__(self,cfg,parent=None):
@@ -43,6 +44,35 @@ class SettingsDialog(QDialog):
             cb.setCurrentIndex(cb.findData(v))
         f.addRow('Ovládací displej',self.local); f.addRow('Externí displej',self.tv)
         info=QLabel('Volba externího výstupu nikdy sama nepřesune obsah. Na Waylandu umístění oken rozhoduje compositor.'); info.setWordWrap(True); f.addRow(info)
+        hardware=QWidget(); tabs.addTab(hardware,'Enkodér'); f=QFormLayout(hardware)
+        h=cfg.get('hardware',{})
+        self.encoder_device=QLineEdit(h.get('device','')); self.encoder_device.setPlaceholderText('/dev/input/by-id/… (prázdné = vypnuto)')
+        self.encoder_step=QSpinBox(); self.encoder_step.setRange(1,10); self.encoder_step.setValue(h.get('step',2))
+        self.encoder_axis=QSpinBox(); self.encoder_axis.setRange(0,15); self.encoder_axis.setValue(h.get('relativeCode',7))
+        self.encoder_mute=QSpinBox(); self.encoder_mute.setRange(0,767); self.encoder_mute.setValue(h.get('muteCode',113))
+        self.encoder_invert=QCheckBox('Obrátit směr'); self.encoder_invert.setChecked(h.get('invert',False))
+        for label,field in [('Zařízení',self.encoder_device),('Krok (%)',self.encoder_step),('REL kód (REL_DIAL = 7)',self.encoder_axis),('KEY kód mute (113)',self.encoder_mute),('',self.encoder_invert)]:f.addRow(label,field)
+        info=QLabel('Pouze vyhrazený enkodér s relativní osou a tlačítkem. Zařízení bude výhradně zachyceno; nepoužívej běžnou klávesnici/myš. Oprávnění nastav cíleným udev pravidlem podle skutečného hardwaru. Stav je v Nastavení otevřeném z kiosku a v logu.')
+        info.setWordWrap(True); f.addRow(info)
+        if parent is not None and hasattr(parent,'hardware_status'):
+            label=QLabel(parent.hardware_status); label.setWordWrap(True); f.addRow(label)
+        cec=QWidget(); tabs.addTab(cec,'TV / CEC'); f=QVBoxLayout(cec)
+        self.cec=CecController(self); self.cec_device=QComboBox(); self.cec_device.setEditable(True)
+        def refresh_cec():
+            chosen=self.cec_device.currentText(); self.cec_device.clear(); self.cec_device.addItems(self.cec.adapters()); self.cec_device.setCurrentText(chosen)
+        refresh_cec(); self.cec_device.setCurrentText(cfg.get('cec',{}).get('device',''))
+        f.addWidget(self.cec_device)
+        self.cec_monitor=QCheckBox('Hlídání standby: tento CEC adaptér patří vybranému TV výstupu')
+        self.cec_monitor.setChecked(cfg.get('cec',{}).get('monitorPower',False)); f.addWidget(self.cec_monitor)
+        row=QHBoxLayout(); f.addLayout(row)
+        refresh=QPushButton('Najít adaptéry'); refresh.clicked.connect(refresh_cec); row.addWidget(refresh)
+        self.cec_buttons=[]
+        for label,action in [('Adaptér','inspect'),('Připravit','prepare'),('Zjistit TV','query'),('Zapnout TV','on'),('Standby TV','off')]:
+            b=QPushButton(label); b.clicked.connect(lambda checked=False,action=action:self.cec.run(self.cec_device.currentText(),action)); row.addWidget(b); self.cec_buttons.append(b)
+        self.cec.busy.connect(lambda busy:[b.setEnabled(not busy) for b in self.cec_buttons])
+        info=QLabel('Všechny CEC akce jsou ruční. Připravit nastaví adaptér jako Playback. Zapnutí může podle nastavení TV změnit její zdroj; kiosk neposílá Active Source ani nepřesouvá obsah. Podpora Philips plazmy musí být ověřena na konkrétním modelu.')
+        info.setWordWrap(True); f.addWidget(info)
+        self.cec_output=QPlainTextEdit(); self.cec_output.setReadOnly(True); self.cec.result.connect(self.cec_output.setPlainText); f.addWidget(self.cec_output,1)
         buttons=QDialogButtonBox(QDialogButtonBox.StandardButton.Save|QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self.accept); buttons.rejected.connect(self.reject); root.addWidget(buttons)
         self.refresh(0)
@@ -89,9 +119,13 @@ class SettingsDialog(QDialog):
     def remove(self):
         if self.index>=0:
             i=self.index; self.apps.pop(i); self.refresh(i)
+    def done(self,result):
+        self.cec.stop(); super().done(result)
     def accept(self):
         self.commit(); self.cfg['audio']={'card':self.card.text().strip(),'control':self.control.text().strip(),'maxVolume':self.limit.value()}
         self.cfg['display']={'local':self.local.currentData(),'external':self.tv.currentData()}
+        self.cfg['hardware']={'device':self.encoder_device.text().strip(),'step':self.encoder_step.value(),'relativeCode':self.encoder_axis.value(),'muteCode':self.encoder_mute.value(),'invert':self.encoder_invert.isChecked()}
+        self.cfg['cec']={'device':self.cec_device.currentText().strip(),'monitorPower':self.cec_monitor.isChecked()}
         try:
             validate(self.cfg)
             if self.cfg['display']['local'] and self.cfg['display']['local']==self.cfg['display']['external']: raise ValueError('Vyber dva různé displeje.')

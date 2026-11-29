@@ -64,6 +64,21 @@ def validate(cfg):
         raise ValueError('Neplatná ALSA karta.')
     if type(a['maxVolume']) is not int or not 1 <= a['maxVolume'] <= 100:
         raise ValueError('Limit hlasitosti musí být 1–100 %.')
+    cec=cfg.get('cec',{})
+    if not isinstance(cec,dict) or not isinstance(cec.get('device',''),str) or (cec.get('device') and not re.fullmatch(r'/dev/cec\d+',cec['device'])):
+        raise ValueError('CEC adaptér musí být /dev/cecN nebo prázdný.')
+    if type(cec.get('monitorPower',False)) is not bool or (cec.get('monitorPower') and not cec.get('device')):
+        raise ValueError('Pro hlídání standby vyber CEC adaptér patřící TV.')
+    h=cfg.get('hardware',{})
+    if not isinstance(h,dict):raise ValueError('Neplatné nastavení enkodéru.')
+    device=h.get('device','')
+    if not isinstance(device,str) or (device and (not device.startswith('/dev/input/') or '..' in Path(device).parts or '\x00' in device)):
+        raise ValueError('Enkodér musí být konkrétní zařízení v /dev/input/.')
+    for key,default,maximum in [('step',2,10),('relativeCode',7,15),('muteCode',113,767)]:
+        value=h.get(key,default)
+        if type(value) is not int or not (1 if key=='step' else 0)<=value<=maximum:
+            raise ValueError('Neplatná hodnota enkodéru: '+key)
+    if type(h.get('invert',False)) is not bool:raise ValueError('Neplatný směr enkodéru.')
     return cfg
 
 def load(path=None):
