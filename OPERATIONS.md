@@ -1,4 +1,4 @@
-# MediaKiosk 0.3.1 – nasazení a provoz
+# MediaKiosk 0.3.2 – nasazení a provoz
 
 Implementace třetí etapy je připravena k praktické akceptaci. moOde backend a renderery zůstávají samostatné. Na moOde se nahrazuje místní Chromium prostřednictvím samostatného systemd drop-inu pro xinit; původní služba a `.xinitrc` se nepřepisují. Profil se nejprve pouze připraví, jeho aktivace je samostatný krok. Philips FullHD plazma zatím nemá známý model a enkodér není vybraný; jejich skutečná funkčnost není potvrzená.
 
@@ -9,14 +9,14 @@ Na vývojovém stroji:
 ```sh
 python3 deploy/build-release.py
 cd dist
-sha256sum -c mediakiosk-0.3.1.tar.gz.sha256
+sha256sum -c mediakiosk-0.3.2.tar.gz.sha256
 ```
 
 Vznikne archiv Python zdrojů použitelný na ARM64 i PC, nikoli předinstalované Qt nebo ověřený obraz Raspberry Pi. Na cílovém Debianu/RPi OS s dostupnými balíčky:
 
 ```sh
-tar -xzf mediakiosk-0.3.1.tar.gz
-cd mediakiosk-0.3.1
+tar -xzf mediakiosk-0.3.2.tar.gz
+cd mediakiosk-0.3.2
 ./deploy/install.sh
 /usr/bin/python3 deploy/manage.py install
 ~/.local/bin/mediakiosk --windowed
@@ -143,6 +143,26 @@ Výchozí XDG cesty jsou `~/.config`, `~/.local/share` a `~/.local/state`. Při 
 
 Odinstalátor ukončí relaci, odstraní vlastní autostart, launcher a instalační adresář. Zachová konfiguraci, přihlášení i logy. Systémové balíčky, skupiny a výslovně instalovaná udev pravidla ponechá, protože mohou být sdílené. Nepotřebné `70-mediakiosk-uinput.rules`/vlastní encoder pravidlo případně odstraň samostatně přes sudo, odeber příslušné členství ve skupině a znovu se přihlas. Nemaž pravidla ostatních zařízení ani balíčky používané moOde.
 
+## Pád při startu: nepřístupné /dev/uinput
+
+Potvrzený výpis z moOde ukázal pád při konstrukci `InputManager`: `evdev.uinput.UInputError: "/dev/uinput" cannot be opened for writing`. Verze 0.3.1 zachycovala pouze ImportError/OSError; UInputError je samostatná výjimka. Verze 0.3.2 ji zpracuje jako nedostupný virtuální vstup: hlavní okno pokračuje, virtuální ovladač zůstane vypnutý a ukazuje důvod. Regresní test ověřuje i skutečné vytvoření a zobrazení MainWindow s nahrazeným browser/GPU backendem; nepotvrzuje běh WebEngine na cílovém hardwaru.
+
+Pro zpřístupnění virtuálního zařízení spusť na cílovém stroji **pod účtem tonda**, bez sudo před celým skriptem:
+
+```sh
+sh "$HOME/.local/lib/mediakiosk/deploy/setup-input.sh"
+# Pokračuj jen pokud skript uspěl:
+sudo systemctl restart localdisplay.service
+```
+
+Skript používá sudo pouze pro modul, vlastní udev pravidlo a cílenou skupinu. Restart systémové služby s `User=tonda` načte její nové doplňkové skupiny; pro ruční spouštění z původního SSH shellu je potřeba nové přihlášení. GUI nespouštěj jako root a neměň `/dev/uinput` na world-writable.
+
+Jestli byl drop-in při předchozím návratu přejmenován na `.disabled`, restart zatím spustí původní Chromium. Obnov právě svůj zkontrolovaný drop-in podle sekce náhrady prohlížeče; původní `.xinitrc` se nepřepisuje. Pro aktualizaci na 0.3.2 spusť instalátor z nově rozbaleného balíčku; stávající klient i drop-in dál odkazují na stejný launcher, nemusí se znovu generovat.
+
+Nefunkční dotyk v fallback Chromium nebyl těmito logy vysvětlen. Po opravě startu ověř fyzický dotyk v kiosku. Pokud nereaguje ani po restartu X relace, zjisti pod účtem tonda `DISPLAY=:0 xinput --list` a `DISPLAY=:0 xrandr --query`; bez tohoto důkazu neměň mapování ani nevypínej náhodná vstupní zařízení. Opakované `pgrep xinput` v journalu samo o sobě není chyba.
+
+Zdroj typu výjimky: [python-evdev UInputError](https://python-evdev.readthedocs.io/en/stable/_modules/evdev/uinput.html); načítání skupin služby: [systemd.exec](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec).
+
 ## Displeje a HDMI hotplug
 
 Ruční výběr TV připne konkrétní QScreen a jeho identitu. Signály změny geometrie aktualizují umístění stávajícího okna; jednou za sekundu se kontroluje původní výstup a čte `/sys/class/drm/card*-*/status` a EDID. Odpojení, zmizení původní obrazovky, změna dostupné EDID identity, nesprávné umístění nebo překrývající se displeje vrátí stejný obsah lokálně a uvolní vstupy. Jiný třetí monitor nenahradí vybranou TV. Návrat TV nezpůsobí automatický přesun zpět.
@@ -185,7 +205,7 @@ Při startu, ztrátě mixeru ani jeho obnově se hlasitost automaticky nezapisuj
 sh -n deploy/install.sh deploy/setup-input.sh
 ```
 
-Při přípravě 0.3.1 prošlo 43/43 testů, kontrola syntaxe Pythonu, `sh -n` a `git diff --check`. U sestaveného archivu byl ověřen SHA-256 a po rozbalení instalace, vytvoření autostartu a odinstalace v dočasném prefixu.
+Při přípravě 0.3.2 prošlo 49/49 testů, kontrola syntaxe Pythonu, `sh -n` a `git diff --check`. U sestaveného archivu byl ověřen SHA-256 a po rozbalení instalace, vytvoření autostartu a odinstalace v dočasném prefixu.
 
 Automatické testy pokrývají čistou logiku, offscreen Qt, pomocné procesy a instalaci do dočasného prefixu. ALSA je při zkoušce obnovy nahrazena skutečně spuštěným testovacím `amixer` skriptem, nikoli fyzickým mixerem. Supervisor se testuje skutečným pomocným procesem bez GUI; výsledek nepotvrzuje akceptaci Qt WebEngine v grafické relaci. Čistý ARM64/PC systém, autostart při skutečném přihlášení, odpojení HDMI, Philips CEC, enkodér a renderery jsou otevřené hardwarové testy v TODO.md.
 

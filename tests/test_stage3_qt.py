@@ -114,3 +114,21 @@ print(f'Mono: Playback 10 [{v}%] [on]')
         self.assertIn(('xdotool','windowsize','42','1920','1080'),calls)
         self.assertIn(('xdotool','windowunmap','42'),calls)
         self.assertFalse(any(c[0]=='wmctrl' for c in calls))
+
+    def test_kiosk_window_starts_when_evdev_uinput_is_unwritable(self):
+        from test_input import InputStartupTests
+        from mediakiosk.window import MainWindow
+        from mediakiosk.config import load
+        cfg=load('/nonexistent/mediakiosk.json'); cfg['applications']=[]
+        # Keep real InputManager and window lifecycle, isolate browser/GPU only.
+        with patch.dict('sys.modules',InputStartupTests.dependency('uinput')),patch('mediakiosk.window.ApplicationManager') as manager:
+            manager.return_value.specs={}
+            window=MainWindow(cfg,windowed=True)
+            try:
+                window.show_local(); self.app.processEvents()
+                self.assertTrue(window.isVisible())
+                self.assertIsNone(window.input.device)
+                self.assertFalse(window.remote.tabs.isEnabled())
+                self.assertIn('/dev/uinput',window.remote.status.text())
+                self.assertTrue(window.centralWidget().isVisible())
+            finally:window.close(); self.app.processEvents()

@@ -10,12 +10,18 @@ class InputManager:
         if device is None:
             try:
                 from evdev import UInput, ecodes
+                from evdev.uinput import UInputError
                 self.codes = ecodes
                 keys = sorted({v for k,v in ecodes.ecodes.items()
                                if k.startswith(('KEY_', 'BTN_')) and isinstance(v, int) and v < ecodes.KEY_MAX})
-                self.device = UInput({ecodes.EV_KEY: keys,
-                    ecodes.EV_REL: [ecodes.REL_X, ecodes.REL_Y, ecodes.REL_WHEEL, ecodes.REL_HWHEEL]},
-                    name='MediaKiosk Remote')
+                try:
+                    self.device = UInput({ecodes.EV_KEY: keys,
+                        ecodes.EV_REL: [ecodes.REL_X, ecodes.REL_Y, ecodes.REL_WHEEL, ecodes.REL_HWHEEL]},
+                        name='MediaKiosk Remote')
+                except UInputError as exc:
+                    # evdev's verification error is NOT an OSError. Optional
+                    # remote input must never prevent local kiosk startup.
+                    raise OSError(str(exc)) from exc
             except (ImportError, OSError) as exc:
                 self.error = f'Virtuální vstup není dostupný: {exc}. Viz README.'
 

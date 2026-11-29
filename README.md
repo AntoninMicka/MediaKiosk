@@ -1,4 +1,4 @@
-# MediaKiosk 0.3.1 – nasazení a provoz (akceptace otevřena)
+# MediaKiosk 0.3.2 – nasazení a provoz (akceptace otevřena)
 
 Samostatný celoobrazovkový multimediální frontend pro Raspberry Pi 5 (a běžný Linux PC). Python 3 + PySide6 / Qt Widgets. moOde zůstává nezměněné: jeho webové rozhraní je pouze jedna z konfigurovatelných aplikací.
 
@@ -99,7 +99,7 @@ Každá aktivovaná aplikace má vlastní `QWebEngineView` s vlastním stavem st
 
 ## Testování
 
-Etapa 3: **43/43 testů prošlo**, včetně supervisoru, instalace/aktualizace/odinstalace a simulované obnovy ALSA. Ověřen byl i sestavený archiv po rozbalení. Podrobnosti a hardwarové limity: [OPERATIONS.md](OPERATIONS.md#ověření-a-akceptace).
+Etapa 3: **49/49 testů prošlo**, včetně supervisoru, instalace/aktualizace/odinstalace a simulované obnovy ALSA. Ověřen byl i sestavený archiv po rozbalení. Podrobnosti a hardwarové limity: [OPERATIONS.md](OPERATIONS.md#ověření-a-akceptace).
 
 ```sh
 python3 -m unittest discover -s tests -v

@@ -1,5 +1,12 @@
 # MediaKiosk – TODO / další etapy
 
+## Otevřené závady z ověření na cílovém moOde
+
+- [ ] **DRM ve webových aplikacích nefunguje** (hlášeno uživatelem). Zjistit konkrétní služby a použitý prohlížeč/backend, ověřit podporu DRM v cílové instalaci a zajistit funkční cestu přes podporovaný prohlížeč bez obcházení ochrany. Přijmout až po skutečném přehrání chráněného obsahu.
+- [ ] **Audio z webových aplikací nefunguje** (hlášeno uživatelem). Zjistit zvukový backend a výstup prohlížeče, dostupnost zařízení při souběhu s moOde a vztah k vybranému ALSA master mixeru. Přijmout až po slyšitelném přehrávání a ověření hlasitosti/mute na cílovém výstupu. Příčina zatím není potvrzená.
+
+Obě závady jsou zatím odložené do TODO; webové přehrávání nelze považovat za prakticky akceptované.
+
 ## Zásady projektu (neměnit)
 
 - [ ] moOde zůstává samostatný backend, žádný patch jeho kódu ani konfigurace.
@@ -56,7 +63,8 @@ Akceptace: klávesnice a touchpad na malém displeji spolehlivě ovládají apli
 ## Etapa 3 – nasazení a provoz
 
 Dodaná implementace (návod: [OPERATIONS.md](OPERATIONS.md)):
-- [x] Přenositelný zdrojový balíček 0.3.1 a SHA-256, uživatelská instalace/aktualizace/odinstalace zachovávající data.
+- [x] Přenositelný zdrojový balíček 0.3.2 a SHA-256, uživatelská instalace/aktualizace/odinstalace zachovávající data.
+- [x] Oprava potvrzeného pádu při nepřístupném uinput (UInputError): hlavní okno pokračuje bez virtuálního ovladače; regresní testy a dočtení konce chybového logu.
 - [x] Profil pro moOde bez desktopu: náhrada Chromium v xinit, zachování serverových argumentů (-nocursor), přípravy displeje a původního browseru jako fallback; vendor soubory beze změny.
 - [x] X11 ovládání bez window manageru (focus, geometrie, parkování), frameless okna.
 - [x] Výslovný XDG autostart v existující grafické relaci, správce jedné relace, omezené restarty, stop/status a rotované logy.

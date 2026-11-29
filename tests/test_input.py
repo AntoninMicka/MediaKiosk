@@ -1,4 +1,6 @@
 import unittest
+from types import ModuleType,SimpleNamespace
+from unittest.mock import Mock,patch
 from mediakiosk.input import InputManager
 
 class Device:
@@ -37,3 +39,31 @@ class InputTests(unittest.TestCase):
         self.device.write=fail
         self.assertFalse(self.manager.key(30,True)); self.assertTrue(self.device.closed)
         self.assertFalse(self.manager.pressed)
+
+
+class InputStartupTests(unittest.TestCase):
+    @staticmethod
+    def dependency(error):
+        class UInputError(Exception):pass
+        package=ModuleType('evdev'); module=ModuleType('evdev.uinput')
+        module.UInputError=UInputError
+        package.ecodes=SimpleNamespace(ecodes={'KEY_A':30,'BTN_LEFT':272},KEY_MAX=767,
+            EV_KEY=1,EV_REL=2,REL_X=0,REL_Y=1,REL_WHEEL=8,REL_HWHEEL=6)
+        package.UInput=Mock(side_effect=UInputError('"/dev/uinput" cannot be opened for writing') if error=='uinput' else error)
+        return {'evdev':package,'evdev.uinput':module}
+    def test_evdev_verification_error_disables_remote_instead_of_crashing(self):
+        with patch.dict('sys.modules',self.dependency('uinput')):
+            manager=InputManager(lambda:True)
+        self.assertIsNone(manager.device); self.assertIn('/dev/uinput',manager.error)
+        self.assertFalse(manager.key(30,True)); self.assertFalse(manager.relative(10,10))
+        manager.release_all(); manager.close()
+    def test_os_permission_error_also_disables_remote(self):
+        with patch.dict('sys.modules',self.dependency(PermissionError('permission denied'))):
+            manager=InputManager(lambda:True)
+        self.assertIsNone(manager.device); self.assertIn('permission denied',manager.error)
+    def test_missing_evdev_still_disables_remote(self):
+        with patch.dict('sys.modules',{'evdev':None}):manager=InputManager(lambda:True)
+        self.assertIsNone(manager.device); self.assertTrue(manager.error)
+    def test_unexpected_programming_error_is_not_suppressed(self):
+        with patch.dict('sys.modules',self.dependency(ValueError('invalid capability'))):
+            self.assertRaises(ValueError,InputManager,lambda:True)

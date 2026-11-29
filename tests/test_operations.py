@@ -91,3 +91,20 @@ class DeploymentTests(unittest.TestCase):
             result=subprocess.run([sys.executable,'-c',script,str(ROOT/'deploy'),child,str(marker)],env=env,capture_output=True,text=True,timeout=7)
             self.assertEqual(result.returncode,0,result.stderr); self.assertEqual(marker.read_text(),'xx')
             self.assertIn('GUI skončilo: 1',(Path(d)/'state/mediakiosk/session.log').read_text())
+
+    def test_final_traceback_is_drained_without_waiting_for_eof(self):
+        spec=importlib.util.spec_from_file_location('kiosk_session',ROOT/'deploy/session.py')
+        session=importlib.util.module_from_spec(spec); spec.loader.exec_module(session)
+        import logging
+        from unittest.mock import Mock
+        read_fd,write_fd=os.pipe()
+        try:
+            os.set_blocking(read_fd,False)
+            # Keep writer open: draining must return on EAGAIN, not wait for EOF.
+            os.write(write_fd,b'context\n'*500+b'FINAL_ERROR_SENTINEL\n')
+            with os.fdopen(read_fd,'rb',closefd=False) as reader:
+                logger=Mock(); session.drain_output(reader,logger)
+                logged=''.join(call.args[1] for call in logger.info.call_args_list)
+                self.assertIn('FINAL_ERROR_SENTINEL',logged)
+        finally:
+            os.close(read_fd); os.close(write_fd)

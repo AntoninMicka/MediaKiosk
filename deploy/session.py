@@ -51,6 +51,18 @@ def control(action):
     except OSError:return 'Neběží.'
 
 
+def drain_output(output, logger):
+    """Keep the final traceback after exit, even when more than one read is queued.
+
+    The pipe is nonblocking; descendants keeping it open must not stall recovery.
+    """
+    for _ in range(256):
+        try:data=os.read(output.fileno(),4096)
+        except BlockingIOError:break
+        if not data:break
+        logger.info('%s',data.decode(errors='replace').rstrip())
+
+
 def supervise(arguments, command=None):
     if not (os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY')):
         print('Spusť MediaKiosk z existující grafické relace.',file=sys.stderr); return 2
@@ -89,6 +101,7 @@ def supervise(arguments, command=None):
                         else:selector.unregister(key.fileobj); key.fileobj.close(); output=None
                     if process is not None and process.poll() is not None:
                         if output is not None:
+                            drain_output(output,logger)
                             selector.unregister(output); output.close(); output=None
                         result = process.returncode
                         # Reap any foreground app left behind after a GUI crash.
@@ -111,7 +124,8 @@ def supervise(arguments, command=None):
                 try:os.killpg(process.pid,signal.SIGKILL)
                 except ProcessLookupError:pass
                 process.wait()
-            if output is not None:output.close()
+            if output is not None:
+                drain_output(output,logger); output.close()
             for sig,old in previous.items():signal.signal(sig,old)
             stop_request.unlink(missing_ok=True); handler.close(); logger.removeHandler(handler)
         return 0 if stopping else result

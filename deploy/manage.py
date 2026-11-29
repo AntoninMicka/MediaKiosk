@@ -8,7 +8,7 @@ import shutil
 import sys
 
 ROOT = Path(__file__).resolve().parent.parent
-VERSION = '0.3.1'
+VERSION = '0.3.2'
 CONTENT = ('main.py','mediakiosk','config','deploy','tests','README.md','OPERATIONS.md','TODO.md','requirements.txt')
 
 
