@@ -15,6 +15,7 @@ PACKAGES = ['python3', 'python3-pyside6.qtwidgets', 'python3-pyside6.qtwebengine
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--with-drm', action='store_true', help='Doplnit systémový Widevine (libwidevinecdm0 z repozitáře cíle)')
     parser.add_argument('--remote', help='SSH cíl, například tonda@raspberrypi.local')
     parser.add_argument('--port', type=int, default=22)
     parser.add_argument('--prefix', help='Absolutní instalační prefix na cíli (výchozí ~/.local)')
@@ -23,7 +24,9 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.prefix and not Path(args.prefix).is_absolute(): parser.error('--prefix musí být absolutní cesta na cíli')
     if not 1 <= args.port <= 65535: parser.error('Neplatný SSH port')
+    packages = PACKAGES + (['libwidevinecdm0'] if args.with_drm else [])
     options = []
+    if args.with_drm: options += ['--with-drm']
     if args.prefix: options += ['--prefix', args.prefix]
     if args.skip_deps: options += ['--skip-deps']
     if args.autostart: options += ['--autostart']
@@ -32,7 +35,7 @@ def main(argv=None):
         ssh = ['ssh', '-p', str(args.port), args.remote]
         # Authenticate sudo on a terminal before streaming the archive over stdin.
         if not args.skip_deps:
-            subprocess.run(ssh[:1]+['-t']+ssh[1:]+['sudo apt-get update && sudo apt-get install -y '+shlex.join(PACKAGES)], check=True)
+            subprocess.run(ssh[:1]+['-t']+ssh[1:]+['sudo apt-get update && sudo apt-get install -y '+shlex.join(packages)], check=True)
         data = io.BytesIO()
         with tarfile.open(fileobj=data, mode='w:gz') as archive:
             for name in CONTENT:
@@ -44,9 +47,15 @@ def main(argv=None):
     if os.getuid() == 0: parser.error('Spusť jako běžný uživatel, ne root.')
     if not args.skip_deps:
         subprocess.run(['sudo', 'apt-get', 'update'], check=True)
-        subprocess.run(['sudo', 'apt-get', 'install', '-y', *PACKAGES], check=True)
+        subprocess.run(['sudo', 'apt-get', 'install', '-y', *packages], check=True)
     subprocess.run(['/usr/bin/python3', '-c', 'from PySide6.QtWebEngineWidgets import QWebEngineView'], check=True)
-    prefix = ['--prefix', args.prefix] if args.prefix else []
+    if args.with_drm:
+        subprocess.run(['/usr/bin/python3', '-c',
+                        'from mediakiosk.drm import find_widevine; p=find_widevine(); '
+                        'print("Widevine CDM:", p or "nenalezen pro tuto architekturu"); '
+                        'raise SystemExit(0 if p else 2)'], cwd=ROOT, check=True)
+        print('Widevine nalezen. Po restartu ověř tlačítkem DRM kodeky a CDM, potom přehraj obsah své služby.')
+    prefix = ['--prefix' , args.prefix] if args.prefix else []
     subprocess.run(['/usr/bin/python3', str(ROOT/'deploy/manage.py'), 'install', *prefix], check=True)
     if args.autostart:
         subprocess.run(['/usr/bin/python3', str(ROOT/'deploy/manage.py'), 'enable-autostart', *prefix], check=True)
@@ -56,4 +65,4 @@ def main(argv=None):
 if __name__ == '__main__':
     try: main()
     except (OSError, subprocess.SubprocessError) as exc:
-        raise SystemExit('Instalace selhala: '+str(exc))
+        raise SystemExit('Instalace selhala: '+str(exc)+'\nPro --with-drm musí repozitáře cíle poskytovat libwidevinecdm0 pro jeho architekturu; s --skip-deps musí být již nainstalovaný. Podrobnosti viz OPERATIONS.md.')

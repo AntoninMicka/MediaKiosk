@@ -2,7 +2,7 @@
 
 ## Otevřené závady z ověření na cílovém moOde
 
-- [ ] **DRM ve webových aplikacích nefunguje** (hlášeno uživatelem). Zjistit konkrétní služby a použitý prohlížeč/backend, ověřit podporu DRM v cílové instalaci a zajistit funkční cestu přes podporovaný prohlížeč bez obcházení ochrany. Přijmout až po skutečném přehrání chráněného obsahu.
+- [ ] **DRM ve webových aplikacích – fyzická akceptace otevřena.** Doplněno načítání systémového Widevine, volba cesty v Nastavení → DRM, instalátor `--with-drm` pro místní/SSH instalaci a test EME + H.264/AAC v prohlížeči. Zjistit konkrétní služby a použitý prohlížeč/backend, ověřit podporu DRM v cílové instalaci a zajistit funkční cestu přes podporovaný prohlížeč bez obcházení ochrany. Přijmout až po skutečném přehrání chráněného obsahu.
 - [ ] **Audio z webových aplikací nefunguje** (hlášeno uživatelem). Zjistit zvukový backend a výstup prohlížeče, dostupnost zařízení při souběhu s moOde a vztah k vybranému ALSA master mixeru. Přijmout až po slyšitelném přehrávání a ověření hlasitosti/mute na cílovém výstupu. Příčina zatím není potvrzená.
 
 Obě závady jsou zatím odložené do TODO; webové přehrávání nelze považovat za prakticky akceptované.
@@ -21,7 +21,7 @@ Implementováno v kódu:
 - [x] Embedded browser, navigace, katalog a vlastní URL, pořadí/aktivace/odstranění aplikací.
 - [x] Perzistentní profil a volitelný keepAlive.
 - [x] Master Volume / Mute přes ALSA, asynchronní polling, limit příkazů a indikace konfliktu.
-- [x] Ruční přesun stejného widgetu mezi lokálním a TV oknem; placeholder dálkového ovládání.
+- [] Ruční přesun stejného widgetu mezi lokálním a TV oknem; placeholder dálkového ovládání.
 - [x] Nastavení ALSA karty, mixeru a displejů; konfigurační soubor.
 - [x] Instalační skript závislostí, README a unit testy čisté logiky.
 

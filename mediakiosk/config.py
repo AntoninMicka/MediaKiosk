@@ -68,6 +68,11 @@ def validate(cfg):
         raise ValueError('Neplatná ALSA karta.')
     if type(a['maxVolume']) is not int or not 1 <= a['maxVolume'] <= 100:
         raise ValueError('Limit hlasitosti musí být 1–100 %.')
+    drm = cfg.get('drm', {})
+    if not isinstance(drm, dict):raise ValueError('Neplatné nastavení DRM.')
+    path = drm.get('widevinePath', '')
+    if not isinstance(path, str) or any(ord(c) < 32 for c in path) or (path and not Path(path).is_absolute()):
+        raise ValueError('Widevine vyžaduje absolutní cestu ke knihovně nebo prázdnou hodnotu.')
     cec=cfg.get('cec',{})
     if not isinstance(cec,dict) or not isinstance(cec.get('device',''),str) or (cec.get('device') and not re.fullmatch(r'/dev/cec\d+',cec['device'])):
         raise ValueError('CEC adaptér musí být /dev/cecN nebo prázdný.')

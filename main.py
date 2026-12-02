@@ -20,6 +20,12 @@ def main():
         import os
         audio_error = str(exc)
         os.environ['QTWEBENGINE_CHROMIUM_FLAGS'] = os.environ.get('QTWEBENGINE_CHROMIUM_FLAGS', '') + ' --mute-audio'
+    from mediakiosk.drm import configure_widevine
+    try:
+        widevine = configure_widevine(cfg.get('drm', {}))
+        print('Widevine CDM:', widevine or 'nenalezen; použij instalátor --with-drm', flush=True)
+    except (OSError, ValueError) as exc:
+        print('Widevine CDM: '+str(exc), file=sys.stderr, flush=True)
     from PySide6.QtWidgets import QApplication, QMessageBox
     from mediakiosk.window import MainWindow
     app=QApplication(sys.argv[:1]); app.setApplicationName('MediaKiosk'); app.setOrganizationName('MediaKiosk')

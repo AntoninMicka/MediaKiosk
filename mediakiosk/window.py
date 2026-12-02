@@ -307,8 +307,11 @@ class MainWindow(QMainWindow):
         if dlg.exec()!=QDialog.DialogCode.Accepted:return
         try:save(dlg.cfg,self.path)
         except (OSError,ValueError) as ex:QMessageBox.warning(self,'Chyba uložení',str(ex));return
+        drm_changed = self.cfg.get('drm', {}) != dlg.cfg.get('drm', {})
         routing_changed = any(self.cfg['audio'].get(k, '') != dlg.cfg['audio'].get(k, '') for k in ('card','pulseSink','playbackDevice'))
         self.cfg=dlg.cfg; self.audio.configure(self.cfg['audio']); self.hardware.configure(self.cfg.get('hardware',{})); self.apply_apps()
+        if drm_changed:
+            QMessageBox.information(self, 'DRM nastavení uloženo', 'Pro načtení Widevine restartuj MediaKiosk.')
         if routing_changed:
             QMessageBox.information(self, 'Zvukový výstup uložen', 'Pro změnu výstupu webového zvuku restartuj MediaKiosk.')
         # Display selection only affects next explicit move, local placement next startup.

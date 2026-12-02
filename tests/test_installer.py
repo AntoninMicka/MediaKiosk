@@ -39,3 +39,20 @@ class InstallerTests(unittest.TestCase):
         with patch.object(installer.os,'getuid',return_value=1000), patch.object(installer.subprocess,'run',side_effect=subprocess.CalledProcessError(1,'apt-get')) as run:
             with self.assertRaises(subprocess.CalledProcessError): installer.main([])
         self.assertEqual(run.call_count,1)
+
+    def test_drm_package_and_remote_flag_are_forwarded(self):
+        with patch.object(installer.subprocess,'run') as run:
+            installer.main(['--remote','user@host','--with-drm'])
+        self.assertEqual(run.call_count,2)
+        self.assertIn('libwidevinecdm0',run.call_args_list[0].args[0][-1])
+        self.assertIn('--with-drm',run.call_args_list[1].args[0][-1])
+        self.assertIn('--skip-deps',run.call_args_list[1].args[0][-1])
+
+    def test_drm_library_checked_before_installing_application(self):
+        def fail_check(argv, **kwargs):
+            if 'from mediakiosk.drm import find_widevine' in ' '.join(argv):
+                raise subprocess.CalledProcessError(2,argv)
+        with patch.object(installer.os,'getuid',return_value=1000), patch.object(installer.subprocess,'run',side_effect=fail_check) as run:
+            with self.assertRaises(subprocess.CalledProcessError):
+                installer.main(['--skip-deps','--with-drm'])
+        self.assertFalse(any('install' in c.args[0] for c in run.call_args_list))

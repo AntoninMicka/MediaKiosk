@@ -231,3 +231,25 @@ journalctl -u localdisplay.service -b --no-pager -n 100
 ```
 
 Mapování se vztahuje pouze na X11. V nativním Waylandu je vazba vstupu na výstup záležitostí compositoru. Chyby detekce a mapování jsou v `~/.local/state/mediakiosk/session.log`; žádné zařízení se automaticky nezakazuje. Pokud ovládací displej zmizí, dotyk se nepřesměruje na náhradní TV.
+
+
+## DRM / Widevine pro vestavěný prohlížeč
+
+Qt WebEngine podporuje systémový Widevine CDM, ale sám jej nedodává. Pro běžné DRM streamy je navíc potřeba sestavení Qt WebEngine s kodeky H.264/AAC. [Dokumentace Qt](https://doc.qt.io/qtforpython-6.8/overviews/qtwebengine-features.html). Raspberry Pi poskytuje balíček `libwidevinecdm0` ve svém [repozitáři](https://archive.raspberrypi.com/debian/pool/main/w/widevine/); dostupnost a vhodnou verzi určuje repozitář a architektura konkrétního cíle.
+
+```sh
+# Místní instalace / aktualizace:
+./deploy/install.sh --with-drm
+# Ze zdrojového checkoutu přes SSH:
+./deploy/install.sh --remote tonda@raspberrypi.local --with-drm
+# Máš-li již závislosti a CDM:
+./deploy/install.sh --with-drm --skip-deps
+```
+
+Použij běžný účet a před aktualizací ukonči kiosk. Instalátor požádá apt o `libwidevinecdm0` pro aktuální architekturu; nepřidává cizí repozitáře a nestahuje knihovny z neověřených webů. Pokud balíček v repozitářích cíle není, instalace s `--with-drm` skončí chybou apt. U PC lze využít vlastní platnou systémovou instalaci Widevine, například z Chrome, a instalovat bez `--with-drm`.
+
+Před importem Qt WebEngine se vyhledávají soubory balíčku pomocí `dpkg-query` a známá umístění v `/opt/WidevineCdm`, `/opt/google/chrome/WidevineCdm` a `/usr/lib/chromium*`. Načte se pouze knihovna se shodnou ELF architekturou jako běžící Python. Kontrola ELF potvrzuje jen architekturu, nikoli kompatibilitu CDM nebo úspěšné načtení. Cestu lze přepsat v Nastavení → DRM; musí vést přímo na důvěryhodnou `libwidevinecdm.so`. Po uložení restartuj kiosk. Bez vlastního nastavení se respektuje také `--widevine-path` v `QTWEBENGINE_CHROMIUM_FLAGS`. Nalezená cesta nebo chyba se vypíše do session logu. Nalezení knihovny neznamená úspěšné přehrání.
+
+V horní liště webové aplikace otevři **DRM**. Lokální test nepřistupuje k licenci ani k účtu služby: zobrazí podporu H.264/AAC a požádá EME o Widevine s těmito kodeky, poté zkusí vytvořit CDM. `NotSupportedError` může znamenat chybějící či nekompatibilní CDM nebo chybějící kodeky. Samotné doplnění knihovny kodeky do Qt nepřidá.
+
+Pro akceptaci přehraj chráněný titul v požadované službě na skutečném Raspberry Pi a TV a ověř zvuk, přihlášení a případná omezení výstupu/HDCP. Dostupnost licence a podpora konkrétní služby nejsou výsledkem testu EME potvrzené. Pokud služba tento prohlížeč odmítá, použij podporovaný externí Chromium/Chrome se samostatným profilem podle README. Přepnutí na TV zůstává ruční.

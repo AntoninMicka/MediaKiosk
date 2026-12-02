@@ -26,6 +26,15 @@ Síťová instalace ze stejného checkoutu přes SSH (na cíli musí existovat b
 ./deploy/install.sh --remote uzivatel@pc --port 2222 --autostart
 ```
 
+Volitelná instalace systémového Widevine CDM pro DRM:
+
+```sh
+./deploy/install.sh --with-drm
+./deploy/install.sh --remote tonda@raspberrypi.local --with-drm
+```
+
+Po restartu kiosku otevři v horní liště webového prohlížeče **DRM**. Podrobnosti a požadavky cílového systému: [DRM / Widevine](OPERATIONS.md#drm--widevine-pro-vestavěný-prohlížeč).
+
 SSH používá běžné ověřování a kontrolu klíče serveru. Závislosti se instalují přes terminál se sudo, zdroje se přenesou do dočasného adresáře a po instalaci odstraní. Aplikace se automaticky nespouští; výstup a zvuk ověř na cíli. Instalátor neupravuje moOde ani jeho služby.
 
 Balíčky lze nainstalovat i přímo:
@@ -109,7 +118,7 @@ Při ztrátě dotyku po připojení HDMI použij [postup pro dotyk a TV](OPERATI
 
 ## Webové služby a relace
 
-Každá aktivovaná aplikace má vlastní `QWebEngineView` s vlastním stavem stránky; sdílí perzistentní profil pro přihlášení. `keepAlive` zachovává instanci při přepnutí, včetně možného přehrávání na pozadí. Při vypnutí volby se instance po opuštění odstraní. Změna URL nebo odstranění aplikace instanci zruší. Nejde o oddělené bezpečnostní profily pro každou službu. Některé popupy, SSO a multimediální kodeky mohou být omezené; uživatelsky vyvolané HTTP(S) popupy se otevřou v témže widgetu. Widevine/DRM (HBO Max, Spotify Web apod.) není garantováno. Externí aplikace lze přidat v Nastavení samostatným tlačítkem; webový katalog stále obsahuje pouze webové předlohy.
+Každá aktivovaná aplikace má vlastní `QWebEngineView` s vlastním stavem stránky; sdílí perzistentní profil pro přihlášení. `keepAlive` zachovává instanci při přepnutí, včetně možného přehrávání na pozadí. Při vypnutí volby se instance po opuštění odstraní. Změna URL nebo odstranění aplikace instanci zruší. Nejde o oddělené bezpečnostní profily pro každou službu. Některé popupy, SSO a multimediální kodeky mohou být omezené; uživatelsky vyvolané HTTP(S) popupy se otevřou v témže widgetu. Widevine se automaticky načítá ze systémové instalace; doplnění balíčku, test kodeků a ověření služby popisuje [DRM / Widevine](OPERATIONS.md#drm--widevine-pro-vestavěný-prohlížeč). Funkčnost konkrétní služby vyžaduje skutečné přehrání. Externí aplikace lze přidat v Nastavení samostatným tlačítkem; webový katalog stále obsahuje pouze webové předlohy.
 
 ## Konfigurace a data
 
@@ -173,4 +182,4 @@ Při ručním TV přepnutí se umístí stejné cizí okno na vybraný výstup, 
 
 **Wayland/Labwc:** procesy lze spouštět, ale tato verze nemá ověřující adaptér pro cílení nativních cizích oken a virtuální ovladač neodesílá vstupy. Umístění je nutné řešit pravidly konkrétní verze compositoru; univerzální automatické pravidlo se neinstaluje. Plná Wayland integrace je otevřený bod etapy 2.
 
-DRM službu otevři přímo v podporovaném externím prohlížeči a ověř přihlášení, zvuk a přehrávání na skutečném zařízení. Kiosk nezjišťuje DRM kompatibilitu, nedodává Widevine ani nezachytává chráněné video. Chybu služby zobrazí samotný prohlížeč; ověření DRM zůstává součástí akceptace.
+DRM lze nejprve ověřit přímo ve vestavěném prohlížeči tlačítkem **DRM**: zkontroluje H.264/AAC a vytvoření Widevine CDM. Potom ověř přihlášení, zvuk a skutečné přehrávání ve službě. Pokud služba Qt WebEngine nepodporuje, použij podporovaný externí prohlížeč se samostatným profilem. Kiosk nepřibaluje Widevine a nezachytává chráněné video.

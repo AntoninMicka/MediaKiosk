@@ -1,6 +1,6 @@
 from pathlib import Path
 from PySide6.QtCore import QUrl, Qt
-from PySide6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QPushButton,QLineEdit,QLabel
+from PySide6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QPushButton,QLineEdit,QLabel,QDialog
 from PySide6.QtWebEngineCore import QWebEnginePage,QWebEngineProfile,QWebEngineSettings
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from .config import valid_url
@@ -18,10 +18,22 @@ class Browser(QWidget):
         self.address=QLineEdit(); self.address.setPlaceholderText('https://…'); self.address.returnPressed.connect(self.navigate)
         for name,callback in [('←',self.view.back),('→',self.view.forward),('⌂',self.home),('↻',self.view.reload)]:
             b=QPushButton(name); b.setFixedWidth(42); b.clicked.connect(callback); bar.addWidget(b)
+        drm=QPushButton('DRM'); drm.setToolTip('Ověřit Widevine a kodeky'); drm.clicked.connect(self.test_drm); bar.addWidget(drm)
         bar.addWidget(self.address,1); go=QPushButton('OK'); go.clicked.connect(self.navigate); bar.addWidget(go)
         layout.addWidget(self.toolbar); layout.addWidget(self.view,1)
         self.view.urlChanged.connect(lambda u:self.address.setText(u.toString()) if not self.address.hasFocus() else None)
         self.home()
+    def test_drm(self):
+        from .drm import DRM_TEST_HTML
+        dialog=QDialog(self); dialog.setWindowTitle('Test DRM'); dialog.resize(780,500)
+        layout=QVBoxLayout(dialog); view=QWebEngineView(dialog)
+        view.setPage(QWebEnginePage(self.page.profile(),view))
+        layout.addWidget(view)
+        close=QPushButton('Zavřít'); close.clicked.connect(dialog.accept); layout.addWidget(close)
+        # Trusted inline test, without remote scripts or licence requests.
+        view.setHtml(DRM_TEST_HTML,QUrl('https://mediakiosk.invalid/'))
+        dialog.exec()
+        dialog.deleteLater()
     def home(self): self.view.setUrl(QUrl(self.spec['url']))
     def navigate(self):
         text=self.address.text().strip()
