@@ -80,3 +80,20 @@ class InstallerTests(unittest.TestCase):
                 with self.assertRaises(subprocess.CalledProcessError):installer.main(options)
                 self.assertEqual(run.call_count,1)
                 self.assertFalse(any('shutdown' in str(c.args[0]) for c in run.call_args_list))
+
+    def test_remote_boot_splash_uses_terminal_after_install_before_reboot(self):
+        with patch.object(installer.subprocess,'run') as run:
+            installer.main(['--remote','user@host','--boot-splash','--reboot','--skip-deps'])
+        calls=run.call_args_list
+        self.assertEqual(len(calls),3)
+        self.assertIn('input',calls[0].kwargs)
+        self.assertNotIn('--boot-splash',calls[0].args[0][-1])
+        self.assertIn('boot-splash.py',calls[1].args[0][-1]); self.assertIn('-t',calls[1].args[0])
+        self.assertIn('shutdown',calls[2].args[0][-1])
+
+    def test_failed_boot_splash_blocks_reboot(self):
+        def fail(argv,**kwargs):
+            if any('boot-splash.py' in a for a in argv):raise subprocess.CalledProcessError(1,argv)
+        with patch.object(installer.os,'getuid',return_value=1000),patch.object(installer.subprocess,'run',side_effect=fail) as run:
+            with self.assertRaises(subprocess.CalledProcessError):installer.main(['--skip-deps','--boot-splash','--reboot'])
+        self.assertFalse(any('shutdown' in str(c.args[0]) for c in run.call_args_list))

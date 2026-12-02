@@ -68,7 +68,15 @@ Na moOde nezabíjej původní Chromium samostatně: jeho ukončení může zavř
 
 Při spuštění kiosku se během načítání zobrazí úvodní obrazovka MediaKiosk. Stejný motiv vyplní připojenou TV, když na ní není obsah kiosku; text je „Připraveno k přehrávání“. Po ručním přesunu aplikace na TV pozadí ustoupí obsahu, po návratu se obnoví. Neposílá CEC povely a nemění vstup TV. Při jediném displeji se na místní ovládání nepokládá.
 
-Jde o splash při startu aplikace v grafické relaci. Bootloader, konzole a systémový splash před spuštěním X11 zůstávají záležitostí systému.
+Stejný motiv lze zapnout i jako **systémový Plymouth splash před X11** na Raspberry Pi:
+
+```sh
+./deploy/install.sh --boot-splash --reboot
+# nebo vzdáleně:
+./deploy/install.sh --remote tonda@raspberrypi.local --boot-splash --reboot
+```
+
+Vyžaduje existující boot přes initramfs. Instalátor ověří předpoklady, zálohuje boot parametry a Plymouth nastavení a zkontroluje přenos tématu do firmware initramfs. Neznámé zapojení bootu nepřepisuje. Obnova a podrobnosti: [systémový splash](OPERATIONS.md#systémový-boot-splash-plymouth). Úplně první obraz firmware/bootloaderu před načtením Linuxu tato volba nenahrazuje.
 
 ## Ovládání
 

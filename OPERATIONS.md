@@ -269,3 +269,30 @@ Při otevření ovladače je pozastaveno automatické hlídání standby, aby p�
 Pokud TV stále nejde probudit, zkontroluj v jejím menu povolení HDMI-CEC/VIERA Link a případné probouzení přes HDMI. Model „Panasonic Viera FullHD plazma“ bez přesného označení neumožňuje potvrdit konkrétní nastavení. Pokud TV ve standby odpojí CEC/HDMI nebo adaptér ztratí platnou Physical Address, samotný nový povel to nemusí vyřešit. Pro další diagnostiku zkopíruj výpis po probuzení a po „Diagnostika adaptéru“ a uveď model TV.
 
 Příkazy vycházejí z [v4l-utils cec-ctl](https://manpages.debian.org/testing/v4l-utils/cec-ctl.1.en.html) a [Linux CEC zpráv](https://github.com/torvalds/linux/blob/master/include/uapi/linux/cec-funcs.h). Automatické testy ověřují sestavení příkazů a posloupnost probuzení → ověření na pomocném procesu; nenahrazují fyzické probuzení ani přepnutí vstupu.
+
+
+## Systémový boot splash (Plymouth)
+
+Pro systémovou úvodní obrazovku před startem X11 použij volitelný krok instalátoru:
+
+```sh
+./deploy/install.sh --boot-splash
+./deploy/install.sh --remote tonda@raspberrypi.local --boot-splash --reboot
+# Lze kombinovat také s --with-drm a --autostart pro desktop.
+```
+
+Instalátor doplní `plymouth`, `plymouth-themes` a `initramfs-tools`. S `--skip-deps` musí být tyto balíčky již přítomné. Vygeneruje PNG pomocí stejného kreslení jako start aplikace a prázdná TV. Systémový krok vyžádá sudo; přes SSH běží až po instalaci aplikace v samostatném terminálu. Žádné skutečné nasazení ani restart nejsou ověřené lokálními testy.
+
+Podporovaný cíl má `/boot/firmware/cmdline.txt` (nebo starší `/boot/cmdline.txt`), `config.txt` s nepodmíněným `auto_initramfs=1` a existující firmware `initramfs*`. Pokud předpoklady chybějí, krok skončí s konkrétním důvodem před změnou boot konfigurace. Nezapíná initramfs odhadem, nemění kernel, DTB, overlaye ani firmware config. Aktivaci a podporu initramfs na starším moOde je potřeba nejprve ověřit podle jeho distribuce; tento postup není automatický instalátor GRUB na PC.
+
+Do jednořádkového cmdline přidá `quiet splash plymouth.ignore-serial-consoles`. Zachovává root zařízení, serial konzoli i ostatní parametry. Téma se uloží do `/usr/share/plymouth/themes/mediakiosk`, výběr do `/etc/plymouth/plymouthd.conf`. Vychází z instalovaného distro tématu `script`, včetně obsluhy hesel, zpráv a klávesnice. Neznámou podobu skriptu odmítne. Provede `update-initramfs -u -k all` a pomocí `lsinitramfs` ověří přítomnost tématu ve firmware obrazech. Pokud distribuční hook téma do boot oddílu nepřenese, změny souborů vrátí a znovu sestaví původní initramfs. Pokud selže i tato obnova, vypíše důvod a instalátor neprovede požadovaný reboot.
+
+První záloha zůstává v `/var/lib/mediakiosk/boot-splash/backup.json`. Opakované zapnutí s nezměněným nastavením ji nepřepisuje. Pro návrat spusť jako běžný uživatel:
+
+```sh
+/usr/bin/python3 ~/.local/lib/mediakiosk/deploy/boot-splash.py restore
+```
+
+Obnova vyžádá sudo, vrátí původní cmdline a Plymouth konfiguraci, znovu sestaví initramfs a odstraní vlastní téma. Jestliže byly chráněné soubory mezitím změněny jinak, automatická obnova odmítne přepsání; porovnej je se zálohou. Po selhání sestavení initramfs záloha zůstává a obnovu lze opakovat. Odinstalování samotné uživatelské aplikace systémový splash neodstraní; nejprve proveď tuto obnovu.
+
+Plymouth zobrazuje motiv od inicializace grafického výstupu v Linuxu. Nenahrazuje nejčasnější obraz firmware/bootloaderu a neslibuje překrytí všech servisních chyb. Při prvním fyzickém ověření zkontroluj boot na malém displeji s TV i bez TV, případné výzvy a následný přechod do kiosku. Zdroj požadavků na boot parametry a initramfs: [dokumentace Raspberry Pi](https://www.raspberrypi.com/documentation/computers/configuration.html).
