@@ -47,3 +47,30 @@ class PowerTests(unittest.TestCase):
         self.assertEqual([c.args[0][-1] for c in run.call_args_list],['CanReboot','CanPowerOff'])
         with patch.object(module.subprocess,'run',return_value=subprocess.CompletedProcess([],0,'s "challenge"\n','')):
             with self.assertRaises(ValueError):module.check_authorization()
+
+    def test_refresh_handles_protected_rules_directory(self):
+        import subprocess,sys
+        from types import SimpleNamespace
+        spec=importlib.util.spec_from_file_location('setup_power_refresh',Path(__file__).resolve().parent.parent/'deploy/setup-power.py')
+        module=importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
+        original=Path.is_file
+        def protected(path):
+            if str(path).startswith('/etc/polkit-1/rules.d'):raise PermissionError('protected')
+            if str(path).endswith('org.freedesktop.login1.policy'):return True
+            return original(path)
+        for present in (True,False):
+            with self.subTest(present=present),patch.object(sys,'argv',['setup-power.py','--refresh']),patch.object(module.os,'getuid',return_value=1000),patch.object(module.pwd,'getpwuid',return_value=SimpleNamespace(pw_name='tonda')),patch.object(Path,'is_file',protected),patch.object(module,'check_authorization') as check,patch.object(module.subprocess,'run',return_value=subprocess.CompletedProcess([],0,'present\n' if present else 'absent\n')) as run:
+                module.main()
+                first=run.call_args_list[0].args[0]
+                self.assertEqual(first[:2],['sudo','/usr/bin/python3'])
+                self.assertEqual(first[-1],'/etc/polkit-1/rules.d/60-mediakiosk-power-1000.rules')
+                self.assertEqual(check.call_count,1 if present else 0)
+                self.assertEqual(run.call_count,3 if present else 1)
+                self.assertFalse(any('-m' in call.args[0] and '0755' in call.args[0] for call in run.call_args_list))
+
+    def test_rule_probe_does_not_hide_sudo_failure_as_missing_rule(self):
+        import subprocess
+        spec=importlib.util.spec_from_file_location('setup_power_probe',Path(__file__).resolve().parent.parent/'deploy/setup-power.py')
+        module=importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
+        with patch.object(module.subprocess,'run',side_effect=subprocess.CalledProcessError(1,'sudo')):
+            with self.assertRaises(subprocess.CalledProcessError):module.installed_rule('/etc/polkit-1/rules.d/test.rules')

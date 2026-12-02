@@ -29,6 +29,17 @@ def check_authorization():
     print('Ověřeno přes login1: restart i vypnutí povoleny (žádná akce nebyla provedena).')
 
 
+def installed_rule(target):
+    # rules.d is commonly root/polkitd-only. Query with sudo rather than
+    # weakening its permissions or treating access denied as a missing rule.
+    result=subprocess.run(['sudo','/usr/bin/python3','-c',
+                           'import pathlib,sys; print("present" if pathlib.Path(sys.argv[1]).is_file() else "absent")',
+                           target],capture_output=True,text=True,check=True)
+    answer=result.stdout.strip()
+    if answer not in ('present','absent'):raise ValueError('Neplatný výsledek kontroly polkit pravidla: '+answer)
+    return answer=='present'
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__); parser.add_argument('--remove',action='store_true'); parser.add_argument('--check',action='store_true'); parser.add_argument('--refresh',action='store_true'); args=parser.parse_args()
     if os.getuid()==0:parser.error('Spusť jako běžný kiosk uživatel, bez sudo.')
@@ -36,14 +47,14 @@ def main():
     target=f'/etc/polkit-1/rules.d/60-mediakiosk-power-{os.getuid()}.rules'
     if args.check:
         check_authorization(); return
-    if args.refresh and not Path(target).is_file():return
+    if args.refresh and not installed_rule(target):return
     if args.remove:
         subprocess.run(['sudo','rm','-f','--',target],check=True); return
     if not Path('/usr/share/polkit-1/actions/org.freedesktop.login1.policy').is_file():
         parser.error('Chybí polkit/logind podpora; nainstaluj polkitd a systemd-logind podle distribuce.')
     with tempfile.TemporaryDirectory() as d:
         source=Path(d)/'power.rules'; source.write_text(rule(username))
-        subprocess.run(['sudo','install','-d','-m','0755','/etc/polkit-1/rules.d'],check=True)
+        subprocess.run(['sudo','mkdir','-p','/etc/polkit-1/rules.d'],check=True)
         subprocess.run(['sudo','install','-o','root','-g','root','-m','0644',str(source),target],check=True)
     # Polkit reloads rule files asynchronously. Retry capability queries only,
     # never the destructive power methods.
