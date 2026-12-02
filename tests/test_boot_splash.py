@@ -35,7 +35,7 @@ class BootSplashTests(unittest.TestCase):
         self.assertIn('Theme = mediakiosk',value); self.assertIn('ShowDelay = 0',value); self.assertIn('DeviceTimeout = 8',value)
 
     def test_theme_keeps_password_prompts_and_uses_shared_picture(self):
-        source='logo.image = Image("special://logo");\nlogo.sprite = Sprite(logo.image);\nPlymouth.SetDisplayPasswordFunction(password);'
+        source='logo.image = Image("special://logo");\nlogo.sprite = Sprite(logo.image);\nPlymouth.SetDisplayPasswordFunction(password);\nfun refresh_callback () { logo.sprite.SetX(0); }\nPlymouth.SetRefreshFunction(refresh_callback);'
         changed=boot.theme_script(source)
         self.assertIn('SetDisplayPasswordFunction',changed)
         self.assertIn('Image("splash.png")',changed)
@@ -71,7 +71,7 @@ class BootSplashTests(unittest.TestCase):
                 cmdline=firmware/'cmdline.txt'; cmdline.write_text('root=PARTUUID=abc console=tty1\n')
                 original=cmdline.read_text(); (firmware/'initramfs_2712').write_bytes(b'old image')
                 (stock/'script.plymouth').write_text('stock')
-                (stock/'script.script').write_text('logo.image = Image("special://logo");\nlogo.sprite = Sprite(logo.image);\nPlymouth.SetDisplayPasswordFunction(password);')
+                (stock/'script.script').write_text('logo.image = Image("special://logo");\nlogo.sprite = Sprite(logo.image);\nPlymouth.SetDisplayPasswordFunction(password);\nfun refresh_callback () { logo.sprite.SetX(0); }\nPlymouth.SetRefreshFunction(refresh_callback);')
                 picture=base/'splash.png'; picture.write_bytes(b'\x89PNG\r\n\x1a\n')
                 with patch.object(boot,'STATE',state),patch.object(boot,'THEME',theme),patch.object(boot,'CONFIG',config),patch.object(boot,'STOCK',stock),patch.object(boot,'boot_files',return_value=cmdline),patch.object(boot.shutil,'which',return_value='/usr/sbin/update-initramfs'),patch.object(boot,'rebuild',side_effect=[OSError('failure'),None] if fails else None),patch.object(boot.subprocess,'run',return_value=subprocess.CompletedProcess([],0,'usr/share/plymouth/themes/mediakiosk/mediakiosk.plymouth\nusr/lib/modules/6.18.50+rpt-rpi-2712/kernel\n')):
                     if fails:
@@ -84,6 +84,13 @@ class BootSplashTests(unittest.TestCase):
                         self.assertIn('splash',cmdline.read_text()); self.assertTrue(state.exists())
                         self.assertIn('auto_initramfs=1',(firmware/'config.txt').read_text())
                         boot.install(picture)  # idempotent, keeps first backup
+                        installed_manifest=(state/'backup.json').read_text()
+                        installed_script=(theme/'mediakiosk.script').read_text()
+                        with patch.object(boot,'rebuild',side_effect=[OSError('update failed'),None]):
+                            with self.assertRaises(OSError):boot.install(picture)
+                        self.assertEqual((state/'backup.json').read_text(),installed_manifest)
+                        self.assertEqual((theme/'mediakiosk.script').read_text(),installed_script)
+                        self.assertIn('auto_initramfs=1',(firmware/'config.txt').read_text())
                         boot.restore()
                         self.assertEqual(cmdline.read_text(),original); self.assertFalse(config.exists())
                         self.assertEqual((firmware/'config.txt').read_text(),original_firmware)
@@ -115,3 +122,53 @@ class BootSplashTests(unittest.TestCase):
         for custom in ('include usercfg.txt','kernel=custom.img','initramfs custom.gz followkernel','os_prefix=other/'):
             with self.subTest(custom=custom),self.assertRaises(ValueError):
                 boot.firmware_config('[all]\narm_64bit=1\n'+custom+'\n',Path('/nonexistent'))
+
+    def test_dynamic_layout_fits_both_displays_after_mode_change(self):
+        import re,shutil,subprocess
+        if not shutil.which('node'):self.skipTest('Node unavailable for layout harness')
+        source='logo.image = Image("special://logo");\nlogo.sprite = Sprite(logo.image);\nPlymouth.SetDisplayPasswordFunction(password);\nfun refresh_callback () {}\nPlymouth.SetRefreshFunction(refresh_callback);'
+        script=boot.theme_script(source)
+        callback=re.search(r'fun refresh_callback.*?(?=Plymouth.SetRefreshFunction)',script,re.S).group().replace('fun refresh_callback','function refresh_callback').replace('NULL','null')
+        harness='''const assert=require('assert');
+let displays=[[1920,1080],[1024,600]], x,y,opacity,status='normal';
+function image(w,h){return {GetWidth:()=>w,GetHeight:()=>h,Scale:(a,b)=>image(a,b)}}
+const logo={original:image(1024,600),sprite:{SetImage:i=>logo.image=i,SetX:v=>x=v,SetY:v=>y=v,SetOpacity:v=>opacity=v}};
+const Window={GetWidth:i=>displays[i]?.[0]??null,GetHeight:i=>displays[i]?.[1]??null,
+GetX:i=>(Math.max(...displays.map(d=>d[0]))-displays[i][0])/2,
+GetY:i=>(Math.max(...displays.map(d=>d[1]))-displays[i][1])/2};
+Math.Int=Math.floor;
+'''+callback+'''
+for(const modes of [[[1920,1080],[1024,600]],[[800,480],[1920,1080]],[[1024,600]]]){
+ displays=modes; refresh_callback();
+ for(let i=0;i<displays.length;i++){
+   const localX=x-Window.GetX(i),localY=y-Window.GetY(i);
+   assert(localX>=0 && localY>=0);
+   assert(localX+logo.image.GetWidth()<=displays[i][0]);
+   assert(localY+logo.image.GetHeight()<=displays[i][1]);
+   assert(Math.abs(localX+logo.image.GetWidth()/2-displays[i][0]/2)<1);
+ }
+}
+status='password';refresh_callback();assert.equal(opacity,0);
+status='normal';refresh_callback();assert.equal(opacity,1);
+'''
+        result=subprocess.run(['node','-e',harness],capture_output=True,text=True)
+        self.assertEqual(result.returncode,0,result.stderr)
+
+    def test_hide_login_is_limited_to_tty1_and_keeps_console_parameters(self):
+        original='root=PARTUUID=abc console=tty1 console=serial0,115200 systemd.mask=other.service\n'
+        changed=boot.command_line(original,hide_console=True)
+        self.assertIn('systemd.mask=getty@tty1.service',changed)
+        self.assertIn('console=tty1',changed); self.assertIn('console=serial0,115200',changed)
+        self.assertIn('systemd.mask=other.service',changed)
+        self.assertNotIn('getty@tty2',changed)
+        self.assertEqual(changed,boot.command_line(changed,hide_console=True))
+        self.assertNotIn('systemd.mask=getty',boot.command_line(original))
+
+    def test_login_suppression_requires_independent_xinit_service(self):
+        import subprocess
+        for output,expected in (
+            ('ExecStart={ path=/usr/bin/xinit ; argv[]=/usr/bin/xinit -- -nocursor ; }\nRequires=sysinit.target\nBindsTo=\n',True),
+            ('ExecStart={ path=/usr/bin/xinit ; }\nRequires=getty@tty1.service\n',False),
+            ('ExecStart=\nRequires=\n',False)):
+            with self.subTest(output=output),patch.object(boot.subprocess,'run',return_value=subprocess.CompletedProcess([],0,output)):
+                self.assertEqual(boot.standalone_xinit(),expected)

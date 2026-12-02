@@ -85,3 +85,9 @@ Praktická akceptace (původní požadavky; zatím neuzavírat podle unit testů
 ## Mimo rozsah, pokud nebude výslovný požadavek
 
 Integrace Android Auto/CarPlay, vlastní streamovací backendy, fork moOde/LIVI, zrcadlení chráněného videa, nový multimediální přehrávač. Konektory Spotify Connect, Bluetooth, AirPlay a UPnP nadále zajišťuje moOde.
+
+- [x] Uživatel potvrdil zobrazení systémového boot splashe na Pi.
+- [ ] Ověřit opravené vycentrování a velikost boot splashe na dotykovém displeji i připojené TV; dosavadní boot zobrazil posunutý a oříznutý motiv.
+
+- [x] Uživatel potvrdil opravené vycentrování boot splashe na obou displejích.
+- [ ] Ověřit potlačení krátkého probliknutí textového loginu tty1 při přechodu ze splashe do kiosku.

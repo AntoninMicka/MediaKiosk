@@ -323,3 +323,19 @@ Pokud splash stále není vidět, po restartu na cíli spusť a pošli kompletn�
 Výpis ukáže skutečné `/proc/cmdline`, nastavení Plymouth, distribuční volbu tématu a stav/journal služby pro aktuální boot. Čtení journalu může být omezené oprávněními; pak lze stejný příkaz spustit přes sudo. Bez tohoto výpisu není potvrzená příčina neviditelného splashe na konkrétním moOde.
 
 Na cíli uživatel doložil moOde bez auto_initramfs a existující initramfs8/initramfs_2712 pro kernely rpt-rpi-v8 a rpt-rpi-2712. Samotné obrazy na disku neznamenají, že je firmware načítá. Hláška Qt o registraci io.snapcraft není chyba, na které se boot-splash krok ve zveřejněném výpisu zastavil. moOde může config.txt při vlastní změně nastavení přegenerovat; v takovém případě nejprve porovnej původní zálohu, automatická obnova odmítá přepsat cizí změny.
+
+
+### Zachování splashe při aktualizaci a více displejích
+
+Běžná aktualizace instalátorem nyní automaticky zavolá `boot-splash.py refresh`, i když příkaz neobsahuje `--boot-splash`. Pokud systémový splash nikdy zapnutý nebyl, nic neaktivuje a nepotřebuje sudo. Pokud zapnutý je, obnoví jeho téma a initramfs a zachová první zálohu pro odinstalaci. Při SSH instalaci tento krok běží v samostatném terminálu po přenosu; vnitřní instalace přes stdin jej odloží. Sudo pro tuto obnovu může požadovat heslo. Chyba zabrání plánovanému rebootu. Při selhání aktualizace se vrací poslední instalované soubory a téma, nikoli původní stav před prvním zapnutím splashe.
+
+Uživatel potvrdil zobrazení boot splashe, ale s připojenou TV byl na obou displejích posunutý a oříznutý. Původní kombinace největších rozměrů a posunů výstupů se nahrazuje výpočtem podle jednotlivých displejů. Motiv používá společný střed Plymouth ploch, velikost omezenou nejmenší šířkou/výškou a 8% okraje z každé strany. Přepočítá se při změně rozměrů a během heslového dialogu se skryje, aby nepřekrýval systémovou výzvu. Výpočet vychází z [implementace Plymouth sprite oken](https://raw.githubusercontent.com/endlessm/plymouth/master/src/plugins/splash/script/script-lib-sprite.c).
+
+Testovací prostředí prověřuje geometrii pro současné displeje 1920×1080 a 1024×600, následnou změnu na 800×480 a odpojení TV. Není to fyzický boot test Plymouth na Pi; ten je potřeba po aktualizaci zopakovat s oběma výstupy. Pokud samotné moOde nebo jiný systémový nástroj přegeneruje config.txt, ochrana před přepsáním cizích změn zůstává aktivní a vypíše důvod. V takovém případě se aktualizace nemá označit jako hotová bez vyřešení boot nastavení.
+
+
+### Probliknutí textového loginu po splashi
+
+Při aktualizaci splashe instalátor zkontroluje efektivní `localdisplay.service`. Pokud spouští samostatný `/usr/bin/xinit` a nevyžaduje `getty@tty1.service`, přidá do zálohovaného cmdline `systemd.mask=getty@tty1.service` a `vt.global_cursor_default=0`. Tím při následujícím bootu vynechá přihlašovací prompt tty1 a skryje konzolový kurzor. SSH, serial konzole, ostatní tty i kernelové parametry konzole zůstávají zachované. Neprovádí `systemctl stop` ani restart aktuální grafické relace. Na desktopovém systému či při neověřeném startu X přes getty tento krok nepoužije.
+
+Použitý parametr maskuje pouze uvedenou službu po dobu daného bootu: [systemd-debug-generator](https://www.freedesktop.org/software/systemd/man/latest/systemd-debug-generator.html). Vrácení původního cmdline přes `boot-splash.py restore` změnu odstraní pro následující boot. Při ručním návratu pouze loginu odeber z cmdline právě `systemd.mask=getty@tty1.service`; nejprve porovnej zálohu. Fyzický přechod splash → kiosk je po aktualizaci stále potřeba ověřit na zařízení.

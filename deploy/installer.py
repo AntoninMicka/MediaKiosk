@@ -15,6 +15,7 @@ PACKAGES = ['python3', 'python3-pyside6.qtwidgets', 'python3-pyside6.qtwebengine
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--defer-boot-refresh', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--power-controls', action='store_true', help='Povolit restart/vypnutí z GUI pro kiosk účet pomocí polkit')
     parser.add_argument('--boot-splash', action='store_true', help='Zapnout systémový Plymouth splash na Raspberry Pi s initramfs')
     parser.add_argument('--reboot', action='store_true', help='Po úspěšné instalaci naplánovat restart cíle za 1 minutu (sudo)')
@@ -46,15 +47,14 @@ def main(argv=None):
             for name in CONTENT:
                 archive.add(ROOT/name, arcname=name, filter=lambda info: None if '__pycache__' in Path(info.name).parts else info)
         command = ('set -eu; work=$(mktemp -d); trap \'rm -rf -- "$work"\' EXIT HUP INT TERM; '
-                   'tar -xzf - -C "$work"; /usr/bin/python3 "$work/deploy/installer.py" --skip-deps '+shlex.join([o for o in options if o != '--skip-deps']))
+                   'tar -xzf - -C "$work"; /usr/bin/python3 "$work/deploy/installer.py" --skip-deps --defer-boot-refresh '+shlex.join([o for o in options if o != '--skip-deps']))
         subprocess.run(ssh+[command], input=data.getvalue(), check=True)
         if args.power_controls:
             helper = shlex.quote(args.prefix+'/lib/mediakiosk/deploy/setup-power.py') if args.prefix else '"$HOME/.local/lib/mediakiosk/deploy/setup-power.py"'
             subprocess.run(ssh[:1]+['-t']+ssh[1:]+['/usr/bin/python3 '+helper], check=True)
-        if args.boot_splash:
-            print('Nastavuji systémový boot splash na vzdáleném cíli…',flush=True)
-            helper = shlex.quote(args.prefix+'/lib/mediakiosk/deploy/boot-splash.py') if args.prefix else '"$HOME/.local/lib/mediakiosk/deploy/boot-splash.py"'
-            subprocess.run(ssh[:1]+['-t']+ssh[1:]+['/usr/bin/python3 '+helper+' install'], check=True)
+        # Refresh existing boot theme even when an update omits --boot-splash.
+        helper = shlex.quote(args.prefix+'/lib/mediakiosk/deploy/boot-splash.py') if args.prefix else '"$HOME/.local/lib/mediakiosk/deploy/boot-splash.py"'
+        subprocess.run(ssh[:1]+['-t']+ssh[1:]+['/usr/bin/python3 '+helper+(' install' if args.boot_splash else ' refresh')], check=True)
         if args.reboot:
             subprocess.run(ssh[:1]+['-t']+ssh[1:]+['sudo shutdown -r +1'], check=True)
             print('Instalace dokončena. Restart vzdáleného cíle naplánován za 1 minutu; zrušení na cíli: sudo shutdown -c', flush=True)
@@ -76,9 +76,8 @@ def main(argv=None):
         subprocess.run(['/usr/bin/python3', str(ROOT/'deploy/manage.py'), 'enable-autostart', *prefix], check=True)
     if args.power_controls:
         subprocess.run(['/usr/bin/python3',str(ROOT/'deploy/setup-power.py')],check=True)
-    if args.boot_splash:
-        print('Nastavuji systémový boot splash…',flush=True)
-        subprocess.run(['/usr/bin/python3',str(ROOT/'deploy/boot-splash.py'),'install'],check=True)
+    if not args.defer_boot_refresh:
+        subprocess.run(['/usr/bin/python3',str(ROOT/'deploy/boot-splash.py'),'install' if args.boot_splash else 'refresh'],check=True)
     if args.reboot:
         subprocess.run(['sudo', 'shutdown', '-r', '+1'], check=True)
         print('Instalace dokončena. Restart naplánován za 1 minutu; zrušení: sudo shutdown -c', flush=True)

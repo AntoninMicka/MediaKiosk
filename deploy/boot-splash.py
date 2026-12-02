@@ -50,12 +50,24 @@ def firmware_config(text,boot):
     return text.rstrip()+'\n\n# MediaKiosk: Plymouth boot splash (restore via deploy/boot-splash.py)\n[all]\nauto_initramfs=1\n'
 
 
-def command_line(text):
+def standalone_xinit():
+    try:
+        result=subprocess.run(['systemctl','show','localdisplay.service','--property=ExecStart','--property=Requires','--property=BindsTo'],capture_output=True,text=True,timeout=5,check=True)
+    except (OSError,subprocess.SubprocessError):return False
+    fields=dict(line.split('=',1) for line in result.stdout.splitlines() if '=' in line)
+    return bool(re.search(r'/usr/bin/xinit(?:\s|;|$)',fields.get('ExecStart','')) and
+                'getty@tty1.service' not in (fields.get('Requires','')+' '+fields.get('BindsTo','')))
+
+
+def command_line(text,hide_console=False):
     lines=text.strip().splitlines()
     if len(lines)!=1 or not lines[0].strip():raise ValueError('cmdline.txt musí obsahovat jeden neprázdný řádek.')
     tokens=[token for token in lines[0].split() if token not in ('nosplash','plymouth.enable=0')]
     for token in ('quiet','splash','plymouth.ignore-serial-consoles'):
         if token not in tokens:tokens.append(token)
+    if hide_console:
+        for token in ('systemd.mask=getty@tty1.service','vt.global_cursor_default=0'):
+            if token not in tokens:tokens.append(token)
     return ' '.join(tokens)+'\n'
 
 
@@ -78,12 +90,38 @@ def theme_script(text):
     text=text.replace('Image("special://logo")','Image("splash.png")')
     text=text.replace('Window.SetBackgroundTopColor(0.234, 0.43, 0.705);','Window.SetBackgroundTopColor(0.063, 0.098, 0.137);')
     text=text.replace('Window.SetBackgroundBottomColor(0.16, 0.25, 0.44);','Window.SetBackgroundBottomColor(0.125, 0.184, 0.251);')
-    text=text.replace('logo.sprite = Sprite(logo.image);', '''ratio = Window.GetWidth() / logo.image.GetWidth();
-if (Window.GetHeight() / logo.image.GetHeight() < ratio)
-  ratio = Window.GetHeight() / logo.image.GetHeight();
-logo.image = logo.image.Scale(logo.image.GetWidth() * ratio, logo.image.GetHeight() * ratio);
-logo.sprite = Sprite(logo.image);''')
-    text=text.replace('min_opacity = 0.3;', 'min_opacity = 1;')
+    text=text.replace('logo.sprite = Sprite(logo.image);', 'logo.original = logo.image;\nlogo.sprite = Sprite(logo.image);')
+    dynamic = r"""fun refresh_callback ()
+{
+    width = Window.GetWidth(0);
+    height = Window.GetHeight(0);
+    index = 1;
+    while (Window.GetWidth(index) != NULL) {
+        if (Window.GetWidth(index) < width) width = Window.GetWidth(index);
+        if (Window.GetHeight(index) < height) height = Window.GetHeight(index);
+        index++;
+    }
+    if (width <= 0 || height <= 0) return;
+    if (logo.width != width || logo.height != height) {
+        ratio = width * 0.84 / logo.original.GetWidth();
+        if (height * 0.84 / logo.original.GetHeight() < ratio)
+            ratio = height * 0.84 / logo.original.GetHeight();
+        logo.image = logo.original.Scale(Math.Int(logo.original.GetWidth() * ratio), Math.Int(logo.original.GetHeight() * ratio));
+        logo.sprite.SetImage(logo.image);
+        logo.width = width;
+        logo.height = height;
+    }
+    logo.sprite.SetX(Window.GetX(0) + (Window.GetWidth(0) - logo.image.GetWidth()) / 2);
+    logo.sprite.SetY(Window.GetY(0) + (Window.GetHeight(0) - logo.image.GetHeight()) / 2);
+    if (status == "normal") logo.sprite.SetOpacity(1);
+    else logo.sprite.SetOpacity(0);
+}
+Plymouth.SetRefreshFunction(refresh_callback);"""
+    text,count=re.subn(r'fun refresh_callback\s*\(\s*\)\s*\{.*?Plymouth.SetRefreshFunction\s*\(\s*refresh_callback\s*\)\s*;',lambda match:dynamic,text,count=1,flags=re.S)
+    if count != 1:raise ValueError('Chybí známý refresh callback Plymouth tématu.')
+    # All distro prompt/progress positioning must use the same output as the logo.
+    for name in ('GetX','GetY','GetWidth','GetHeight'):
+        text=re.sub(r'Window\.'+name+r'\(\s*\)', 'Window.'+name+'(0)',text)
     return text
 
 
@@ -135,7 +173,9 @@ def install(image):
     stock=STOCK
     script=theme_script((stock/'script.script').read_text())
     new_config=theme_config(CONFIG.read_text() if CONFIG.exists() else '')
-    new_cmdline=command_line(cmdline.read_text())
+    hide_console=standalone_xinit()
+    new_cmdline=command_line(cmdline.read_text(),hide_console=hide_console)
+    if hide_console:print('Samostatný xinit: přihlašovací prompt tty1 bude při příštím bootu skryt.')
     if not shutil.which('update-initramfs'):raise ValueError('Chybí initramfs-tools.')
     previous=None
     if STATE.is_dir() and THEME.is_dir() and (STATE/'backup.json').is_file():
@@ -147,12 +187,15 @@ def install(image):
         raise ValueError('Boot splash již existuje. Před novou instalací spusť restore; původní záloha nebude přepsána.')
     # Everything is checked and the picture rendered before the first system write.
     if not image.is_file() or image.read_bytes()[:8]!=b'\x89PNG\r\n\x1a\n':raise ValueError('Chybí PNG obrázek.')
-    originals={str(path):path.read_text() if path.exists() else None for path in (cmdline,CONFIG,firmware)}
+    before={str(path):path.read_text() if path.exists() else None for path in (cmdline,CONFIG,firmware)}
+    originals=dict(before)
     STATE.mkdir(parents=True,mode=0o700,exist_ok=True)
     if previous:
         originals={**originals,**previous['originals']}
     selector=previous.get('selector') if previous and 'selector' in previous else theme_selector()
     manifest={'originals':originals,'installed':{},'selector':selector}
+    rollback=Path(tempfile.mkdtemp(prefix='.rollback-',dir=STATE))
+    if THEME.exists():shutil.copytree(THEME,rollback/'theme')
     (STATE/'backup.json').write_text(json.dumps(manifest))
     try:
         if THEME.exists():shutil.rmtree(THEME)
@@ -181,19 +224,25 @@ def install(image):
         manifest['installed'][str(firmware)]=hashlib.sha256(firmware.read_bytes()).hexdigest()
         (STATE/'backup.json').write_text(json.dumps(manifest))
     except Exception:
-        restore_selector(selector)
-        for path,content in originals.items():
+        for path,content in before.items():
             target=Path(path)
             if content is None:target.unlink(missing_ok=True)
             else:target.write_text(content)
         if THEME.exists():shutil.rmtree(THEME)
+        if (rollback/'theme').exists():
+            shutil.copytree(rollback/'theme',THEME)
+            select_theme(selector)
+        else:restore_selector(selector)
         # Rebuild the original theme too, in case the failed update touched images.
         try:rebuild()
         except Exception:
             print('Obnova souborů proběhla, ale obnova initramfs selhala. Nerestartuj a oprav update-initramfs. Záloha: '+str(STATE),file=sys.stderr)
             raise
-        shutil.rmtree(STATE)
+        shutil.rmtree(rollback)
+        if previous:(STATE/'backup.json').write_text(json.dumps(previous))
+        else:shutil.rmtree(STATE)
         raise
+    shutil.rmtree(rollback)
     print('Boot splash nainstalován. Projeví se po restartu. Záloha: '+str(STATE))
 
 
@@ -219,9 +268,12 @@ def restore():
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action',choices=['install','restore','status'])
+    parser.add_argument('action',choices=['install','refresh','restore','status'])
     parser.add_argument('--image',type=Path,help=argparse.SUPPRESS)
     args=parser.parse_args()
+    if args.action=='refresh':
+        if not STATE.is_dir():return
+        args.action='install'
     if args.action=='status':
         for name in ('/proc/cmdline','/etc/plymouth/plymouthd.conf'):
             print('\n'+name+':')
