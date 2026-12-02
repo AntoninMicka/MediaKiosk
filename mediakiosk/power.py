@@ -29,23 +29,29 @@ class PowerController(QObject):
 
 class PowerDialog(QDialog):
     def __init__(self,parent=None):
-        super().__init__(parent); self.setWindowTitle('Napájení'); self.resize(400,340)
-        layout=QVBoxLayout(self)
+        super().__init__(parent); self.setWindowTitle('Napájení'); self.resize(520,360)
+        layout=QVBoxLayout(self); layout.setContentsMargins(20,20,20,20); layout.setSpacing(16)
         self.status=QLabel('Vyber akci pro tento počítač.'); self.status.setWordWrap(True); layout.addWidget(self.status)
         self.controller=PowerController(self); self.controller.result.connect(self.result)
         self.buttons=[]
-        for text,action in [('Ukončit MediaKiosk','quit'),('Restartovat zařízení','reboot'),('Vypnout zařízení','poweroff')]:
-            button=QPushButton(text); button.setMinimumHeight(48); button.clicked.connect(lambda checked=False,action=action:self.choose(action))
+        for text,action in [('Restartovat zařízení','reboot'),('Vypnout zařízení','poweroff')]:
+            button=QPushButton(text); button.setMinimumHeight(84); button.setStyleSheet('font-size:22px;'); button.clicked.connect(lambda checked=False,action=action:self.choose(action))
             layout.addWidget(button); self.buttons.append(button)
-        cancel=QPushButton('Zpět'); cancel.setMinimumHeight(48); cancel.clicked.connect(self.reject); layout.addWidget(cancel)
+        cancel=QPushButton('Zpět'); cancel.setMinimumHeight(72); cancel.setStyleSheet('font-size:22px;'); cancel.clicked.connect(self.reject); layout.addWidget(cancel)
     def reject(self):
         if self.controller.proc.state()==QProcess.ProcessState.NotRunning:super().reject()
     def choose(self,action):
-        if action=='quit':
-            # On moOde the existing xinit client may return to Chromium.
-            self.accept(); self.parent().close(); return
+        power_command(action)  # Reject any action outside restart/poweroff.
         title='Vypnout zařízení?' if action=='poweroff' else 'Restartovat zařízení?'
-        if QMessageBox.question(self,title,'Ukončí se přehrávání i ostatní služby na tomto počítači.',QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No,QMessageBox.StandardButton.No)!=QMessageBox.StandardButton.Yes:return
+        confirm=QMessageBox(self); confirm.setWindowTitle(title)
+        confirm.setText('Ukončí se přehrávání i ostatní služby na tomto počítači.')
+        confirm.setStandardButtons(QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No)
+        confirm.setDefaultButton(QMessageBox.StandardButton.No)
+        confirm.button(QMessageBox.StandardButton.Yes).setText('Vypnout' if action=='poweroff' else 'Restartovat')
+        confirm.button(QMessageBox.StandardButton.No).setText('Zpět')
+        for button in confirm.buttons():
+            button.setMinimumSize(180,72); button.setStyleSheet('font-size:22px;')
+        if confirm.exec()!=QMessageBox.StandardButton.Yes:return
         for button in self.buttons:button.setEnabled(False)
         self.status.setText('Odesílám požadavek…'); self.controller.run(action)
     def result(self,success,message):

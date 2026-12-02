@@ -300,7 +300,7 @@ Plymouth zobrazuje motiv od inicializace grafického výstupu v Linuxu. Nenahraz
 
 ## Napájení z lišty
 
-Tlačítko **⏻** nabídne ukončení MediaKiosk, restart a vypnutí počítače. Restart a vypnutí vyžadují potvrzení a používají `sudo -n /usr/bin/systemctl --no-ask-password reboot` nebo `poweroff`; bez oprávnění se zobrazí skutečná chyba. Ukončení kiosku není vypnutí počítače: v moOde profilu může pokračovat původní Chromium.
+Tlačítko **⏻** nabídne restart a vypnutí počítače. Hlavní dotyková tlačítka mají minimální výšku 84 px, tlačítko Zpět a potvrzovací volby 72 px. Ukončení samotného kiosku bylo z nabídky odstraněno. Restart a vypnutí vyžadují potvrzení a používají `sudo -n /usr/bin/systemctl --no-ask-password reboot` nebo `poweroff`; bez oprávnění se zobrazí skutečná chyba. Ukončení kiosku není vypnutí počítače: v moOde profilu může pokračovat původní Chromium.
 
 Pro relaci bez desktopové autorizace lze při vzdálené instalaci povolit omezené pravidlo:
 

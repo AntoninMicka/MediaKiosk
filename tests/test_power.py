@@ -23,9 +23,9 @@ class PowerTests(unittest.TestCase):
     def test_cancelled_confirmation_never_requests_poweroff(self):
         parent=QWidget(); dialog=PowerDialog(parent)
         try:
-            with patch('mediakiosk.power.QMessageBox.question',return_value=QMessageBox.StandardButton.No),patch.object(dialog.controller,'run') as run:
+            with patch('mediakiosk.power.QMessageBox.exec',return_value=QMessageBox.StandardButton.No),patch.object(dialog.controller,'run') as run:
                 dialog.choose('poweroff'); run.assert_not_called()
-            with patch('mediakiosk.power.QMessageBox.question',return_value=QMessageBox.StandardButton.Yes),patch.object(dialog.controller,'run') as run:
+            with patch('mediakiosk.power.QMessageBox.exec',return_value=QMessageBox.StandardButton.Yes),patch.object(dialog.controller,'run') as run:
                 dialog.choose('reboot'); run.assert_called_once_with('reboot')
         finally:dialog.reject(); parent.close()
 

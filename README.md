@@ -78,7 +78,7 @@ Stejný motiv lze zapnout i jako **systémový Plymouth splash před X11** na Ra
 
 Vyžaduje existující odpovídající initramfs obrazy. Na standardním 64bit moOde umí nově doplnit chybějící `auto_initramfs=1` až po jejich kontrole. Instalátor ověří předpoklady, zálohuje config.txt, boot parametry a Plymouth nastavení a zkontroluje přenos tématu do firmware initramfs. Neznámé zapojení bootu nepřepisuje. Při dalších aktualizacích už zapnutý splash automaticky obnovuje i bez opakování `--boot-splash`; původní záloha zůstává zachována. Motiv se vejde na menší z připojených boot displejů. Obnova a podrobnosti: [systémový splash](OPERATIONS.md#systémový-boot-splash-plymouth). Úplně první obraz firmware/bootloaderu před načtením Linuxu tato volba nenahrazuje.
 
-Tlačítko **⏻** v dolní liště otevře nabídku ukončení kiosku, restartu a vypnutí zařízení. Pro moOde bez desktopové autorizace doplň při instalaci `--power-controls`, například:
+Tlačítko **⏻** v dolní liště otevře nabídku restartu a vypnutí zařízení. Pro moOde bez desktopové autorizace doplň při instalaci `--power-controls`, například:
 
 ```sh
 ./deploy/install.sh --remote tonda@raspberrypi.local --boot-splash --power-controls --reboot
