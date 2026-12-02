@@ -127,6 +127,7 @@ class MainWindow(QMainWindow):
         if not self.external or self.current is None:return None
         return self.current.target if isinstance(self.current,ExternalApplication) else int(self.tv.winId())
     def pointer_target(self):
+        if isinstance(self.current,ExternalApplication):return False
         if not self.focus_target():return False
         target=self.target_id()
         geometry=command('xdotool','getwindowgeometry','--shell',str(target))
@@ -147,6 +148,7 @@ class MainWindow(QMainWindow):
             return True
         except (AttributeError,KeyError,ValueError):return False
     def move_remote_pointer(self,dx,dy):
+        if isinstance(self.current,ExternalApplication):return False
         if self.pointer_bounds is None or self.pointer_position is None:return False
         gx,gy,width,height=self.pointer_bounds; x,y=self.pointer_position
         position=(max(gx,min(gx+width-1,x+dx)),max(gy,min(gy+height-1,y+dy)))
@@ -229,6 +231,7 @@ class MainWindow(QMainWindow):
         for id,b in self.buttons.items():b.setChecked(id==self.selected)
     def place_content(self):
         if self.current is None:return
+        self.remote.set_touchpad_enabled(not isinstance(self.current,ExternalApplication))
         self.empty.hide(); self.current.hide()
         if self.external:
             self.tv.layout.addWidget(self.current); self.current.set_external(True)

@@ -106,6 +106,7 @@ Pravidlo pro restart/vypnutí se omezí na instalující účet. Restart i vypnu
 - Webový fullscreen nepřepíná fyzický výstup; skryje pouze navigační lištu prohlížeče. Master Volume a aplikační lišta zůstávají na malém displeji.
 - Pokud TV zmizí, compositor odmítne umístění nebo uživatel odstraní všechny dostupné aplikace v nastavení, je bezpečný návrat na lokální obrazovku povolenou výjimkou. Změna nastavení, která zakáže externí výstup právě používané aplikaci, také vyvolá návrat.
 - Při přesunu na TV se na malém displeji zobrazí záložky Multimédia / Klávesnice / Touchpad. Přípravu virtuálního vstupu a omezení viz níže.
+- U externích aplikací je na TV touchpad vypnutý včetně klikání, přetahování a scrollu. Klávesnice a multimediální ovládání zůstávají dostupné. Při přepnutí na vestavěný webový přehrávač se touchpad opět zpřístupní.
 
 Pokud běžící X v moOde používá argument `-nocursor`, lze jej odstranit ze spravovaného X profilu:
 

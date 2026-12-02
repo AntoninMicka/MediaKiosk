@@ -163,9 +163,18 @@ class RemoteControlWidget(QWidget):
         self.status=QLabel(manager.error or 'Virtuální vstup připraven'); self.status.setWordWrap(True); root.addWidget(self.status)
         self.tabs=QTabWidget(); root.addWidget(self.tabs,1)
         self.keyboard=VirtualKeyboardWidget(manager)
-        for widget,title in [(MultimediaKeysWidget(manager,media),'Multimédia'),(self.keyboard,'Klávesnice'),(TouchpadWidget(manager),'Touchpad')]:self.tabs.addTab(widget,title)
+        self.touchpad=TouchpadWidget(manager)
+        for widget,title in [(MultimediaKeysWidget(manager,media),'Multimédia'),(self.keyboard,'Klávesnice'),(self.touchpad,'Touchpad')]:self.tabs.addTab(widget,title)
         self.tabs.currentChanged.connect(self.reset)
         self.tabs.setEnabled(manager.device is not None)
+    def set_touchpad_enabled(self,enabled):
+        index=self.tabs.indexOf(self.touchpad)
+        if not enabled:
+            self.reset()
+            self.touchpad.end_pointer(cancel=True)
+            if self.tabs.currentIndex()==index:self.tabs.setCurrentIndex(0)
+        self.tabs.setTabEnabled(index,enabled)
+        self.tabs.setTabToolTip(index,'' if enabled else 'Touchpad není pro externí aplikace dostupný.')
     def reset(self,*args):
         self.keyboard.reset()
         for b in self.findChildren(QPushButton):
