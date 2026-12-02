@@ -107,13 +107,13 @@ Pravidlo pro restart/vypnutí se omezí na instalující účet. Restart i vypnu
 - Pokud TV zmizí, compositor odmítne umístění nebo uživatel odstraní všechny dostupné aplikace v nastavení, je bezpečný návrat na lokální obrazovku povolenou výjimkou. Změna nastavení, která zakáže externí výstup právě používané aplikaci, také vyvolá návrat.
 - Při přesunu na TV se na malém displeji zobrazí záložky Multimédia / Klávesnice / Touchpad. Přípravu virtuálního vstupu a omezení viz níže.
 
-Pokud v moOde není vidět ukazatel při ovládání touchpadem, zapni ho ve spravovaném X profilu:
+Pokud běžící X v moOde používá argument `-nocursor`, lze jej odstranit ze spravovaného X profilu:
 
 ```sh
 ./deploy/install.sh --remote tonda@192.168.100.102 --show-cursor --reboot
 ```
 
-Odstraní pouze `-nocursor` ze spravovaného drop-inu a zachová zálohu. Reboot je nutný pro nové spuštění X. Touchpad si pamatuje polohu ukazatele na TV mezi dotyky na malém displeji.
+Odstraní pouze `-nocursor` ze spravovaného drop-inu a zachová zálohu. Reboot je nutný pro nové spuštění X. Touchpad si pamatuje polohu ukazatele na TV mezi dotyky na malém displeji. Tento krok řeší pouze globální zákaz kurzoru v X; na cílovém zařízení zatím viditelnost kurzoru nepotvrdil. Další diagnostika je v [TODO](TODO.md).
 
 ## Dálkový ovladač TV
 
