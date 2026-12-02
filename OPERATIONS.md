@@ -1,6 +1,6 @@
 # MediaKiosk 0.3.2 – nasazení a provoz
 
-Implementace třetí etapy je připravena k praktické akceptaci. moOde backend a renderery zůstávají samostatné. Na moOde se nahrazuje místní Chromium prostřednictvím samostatného systemd drop-inu pro xinit; původní služba a `.xinitrc` se nepřepisují. Profil se nejprve pouze připraví, jeho aktivace je samostatný krok. Philips FullHD plazma zatím nemá známý model a enkodér není vybraný; jejich skutečná funkčnost není potvrzená.
+Implementace třetí etapy je připravena k praktické akceptaci. moOde backend a renderery zůstávají samostatné. Na moOde se nahrazuje místní Chromium prostřednictvím samostatného systemd drop-inu pro xinit; původní služba a `.xinitrc` se nepřepisují. Profil se nejprve pouze připraví, jeho aktivace je samostatný krok. Uživatel potvrdil ovládání Panasonic Viera, probouzení zatím nefunguje. Přesný model není známý a enkodér není vybraný.
 
 ## Balíček a instalace
 
@@ -171,7 +171,7 @@ EDID hash je pouze interní identifikace fyzického displeje; neslouží jako u�
 
 Některá TV ve standby zachovává EDID/HPD a QScreen; pouhý hotplug pak vypnutí nepozná. Pro takový případ je k dispozici volitelné čtení CEC power status níže. TV, která nezpřístupní změnu přes Qt/DRM ani CEC, nemůže být spolehlivě detekována touto implementací.
 
-## Philips TV a HDMI-CEC
+## Panasonic Viera TV a HDMI-CEC
 
 Nastavení → TV / CEC:
 
@@ -181,7 +181,7 @@ Nastavení → TV / CEC:
 4. „Zjistit TV“ požádá TV na logické adrese 0 o stav napájení, výrobce, CEC verzi a OSD jméno. Odpověď nebo konkrétní chyba se zobrazí v dialogu.
 5. „Zapnout TV“ odešle Image View On, „Standby TV“ odešle Standby. Obě akce jsou pouze ruční, mají časový limit 8 sekund a samy nepřesunou obsah kiosku.
 
-Samostatná stránka **Ovladač TV** nyní nabízí ruční Active Source pro skutečnou adresu kiosku a požadavek Set Stream Path pro zvolený HDMI zdroj. Tyto příkazy se neposílají při startu ani automatickém přepínání aplikací. **TV přesto může sama při Image View On změnit zdroj podle vlastního nastavení.** Před použitím to ověř na konkrétním Philips modelu. Označení „FullHD plazma“ nestačí k potvrzení přítomnosti CEC/EasyLink, podpory buzení nebo zachování HDMI ve standby. Chybějící `/dev/cecN` může znamenat nepodporovaný adaptér či ovladač; bez hardwaru se nesnažíme přidávat oprávnění naslepo. `cec-ctl` musí mít přístup k vybranému zařízení podle oprávnění distribuce, GUI nesmí běžet jako root.
+Samostatná stránka **Ovladač TV** nyní nabízí ruční Active Source pro skutečnou adresu kiosku a požadavek Set Stream Path pro zvolený HDMI zdroj. Tyto příkazy se neposílají při startu ani automatickém přepínání aplikací. **TV přesto může sama při Image View On změnit zdroj podle vlastního nastavení.** Před použitím to ověř na konkrétním Panasonic Viera modelu. Označení „FullHD plazma“ nestačí k potvrzení přítomnosti CEC/VIERA Link, podpory buzení nebo zachování HDMI ve standby. Chybějící `/dev/cecN` může znamenat nepodporovaný adaptér či ovladač; bez hardwaru se nesnažíme přidávat oprávnění naslepo. `cec-ctl` musí mít přístup k vybranému zařízení podle oprávnění distribuce, GUI nesmí běžet jako root.
 
 Volba „Hlídání standby“ je standardně vypnutá. Zapni ji pouze po ověření, že zvolený CEC adaptér skutečně ovládá **vybraný TV výstup**. Při TV režimu se pak jednou za 10 s čte stav napájení. Potvrzené standby vyvolá lokální návrat, neodpovídající/neurčitý stav ne. Neodesílají se automatické povely napájení ani přípravy adaptéru. Opožděná odpověď z předchozí relace výstupu je ignorována.
 
@@ -207,7 +207,7 @@ sh -n deploy/install.sh deploy/setup-input.sh
 
 Při přípravě 0.3.2 prošlo 49/49 testů, kontrola syntaxe Pythonu, `sh -n` a `git diff --check`. U sestaveného archivu byl ověřen SHA-256 a po rozbalení instalace, vytvoření autostartu a odinstalace v dočasném prefixu.
 
-Automatické testy pokrývají čistou logiku, offscreen Qt, pomocné procesy a instalaci do dočasného prefixu. ALSA je při zkoušce obnovy nahrazena skutečně spuštěným testovacím `amixer` skriptem, nikoli fyzickým mixerem. Supervisor se testuje skutečným pomocným procesem bez GUI; výsledek nepotvrzuje akceptaci Qt WebEngine v grafické relaci. Čistý ARM64/PC systém, autostart při skutečném přihlášení, odpojení HDMI, Philips CEC, enkodér a renderery jsou otevřené hardwarové testy v TODO.md.
+Automatické testy pokrývají čistou logiku, offscreen Qt, pomocné procesy a instalaci do dočasného prefixu. ALSA je při zkoušce obnovy nahrazena skutečně spuštěným testovacím `amixer` skriptem, nikoli fyzickým mixerem. Supervisor se testuje skutečným pomocným procesem bez GUI; výsledek nepotvrzuje akceptaci Qt WebEngine v grafické relaci. Čistý ARM64/PC systém, autostart při skutečném přihlášení, odpojení HDMI, Panasonic Viera CEC, enkodér a renderery jsou otevřené hardwarové testy v TODO.md.
 
 Použité specifikace: [XDG autostart](https://specifications.freedesktop.org/autostart/latest/), [Desktop Entry Exec](https://specifications.freedesktop.org/desktop-entry/latest/exec-variables.html), [Qt QScreen](https://doc.qt.io/qt-6/qscreen.html), [Linux HDMI-CEC](https://kernel.org/doc/html/latest/admin-guide/media/cec.html).
 
@@ -266,6 +266,6 @@ Tlačítko **Ovladač TV** v dolní liště otevře samostatnou dotykovou strán
 
 Při otevření ovladače je pozastaveno automatické hlídání standby, aby při ručním probouzení nevynucovalo návrat obsahu. CEC ovladač sám nikdy nepřesouvá obsah mezi monitory. Přípravu Playback používej pouze na adaptéru vyhrazeném kiosku.
 
-Pokud TV stále nejde probudit, zkontroluj v jejím menu povolení HDMI-CEC/EasyLink a případné probouzení přes HDMI. Model „Philips FullHD plazma“ bez přesného označení neumožňuje potvrdit konkrétní nastavení. Pokud TV ve standby odpojí CEC/HDMI nebo adaptér ztratí platnou Physical Address, samotný nový povel to nemusí vyřešit. Pro další diagnostiku zkopíruj výpis po probuzení a po „Diagnostika adaptéru“ a uveď model TV.
+Pokud TV stále nejde probudit, zkontroluj v jejím menu povolení HDMI-CEC/VIERA Link a případné probouzení přes HDMI. Model „Panasonic Viera FullHD plazma“ bez přesného označení neumožňuje potvrdit konkrétní nastavení. Pokud TV ve standby odpojí CEC/HDMI nebo adaptér ztratí platnou Physical Address, samotný nový povel to nemusí vyřešit. Pro další diagnostiku zkopíruj výpis po probuzení a po „Diagnostika adaptéru“ a uveď model TV.
 
 Příkazy vycházejí z [v4l-utils cec-ctl](https://manpages.debian.org/testing/v4l-utils/cec-ctl.1.en.html) a [Linux CEC zpráv](https://github.com/torvalds/linux/blob/master/include/uapi/linux/cec-funcs.h). Automatické testy ověřují sestavení příkazů a posloupnost probuzení → ověření na pomocném procesu; nenahrazují fyzické probuzení ani přepnutí vstupu.

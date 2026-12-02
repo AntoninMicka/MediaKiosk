@@ -4,7 +4,7 @@
 
 - [x] **HBO a webový zvuk:** uživatel 2. 12. 2026 potvrdil funkční zvuk i HBO na cílovém zařízení. Tím není potvrzena kompatibilita všech DRM služeb ani regulace všech rendererů moOde.
 - [x] **Ovládání TV:** uživatel 2. 12. 2026 potvrdil funkční ovládání a uspání.
-- [ ] **Probuzení TV a přepínání vstupů:** původní Image View On TV neprobudil. Doplněn kombinovaný povel zapnutí a ověření power status, samostatný Ovladač TV, HDMI kiosku, volba HDMI adresy a nabídka vstupů. Skutečné probuzení a volbu vstupů je třeba ověřit na Philips TV.
+- [ ] **Probuzení Panasonic Viera:** uživatel potvrdil funkční ovládání po doplnění TV ovladače, probouzení stále nefunguje. Příčina v TV nebo jejím nastavení není potvrzená; přesný model zatím není známý.
 
 ## Zásady projektu (neměnit)
 

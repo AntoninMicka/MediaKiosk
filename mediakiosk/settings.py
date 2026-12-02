@@ -79,7 +79,7 @@ class SettingsDialog(QDialog):
         for label,action in [('Adaptér','inspect'),('Připravit','prepare'),('Zjistit TV','query'),('Zapnout TV','on'),('Standby TV','off')]:
             b=QPushButton(label); b.clicked.connect(lambda checked=False,action=action:self.cec.run(self.cec_device.currentText(),action)); row.addWidget(b); self.cec_buttons.append(b)
         self.cec.busy.connect(lambda busy:[b.setEnabled(not busy) for b in self.cec_buttons])
-        info=QLabel('Všechny CEC akce jsou ruční. Připravit nastaví adaptér jako Playback. Zapnutí může podle nastavení TV změnit její zdroj; Volba HDMI kiosku a přepínání vstupů jsou dostupné na samostatné stránce Ovladač TV. CEC nepřesouvá obsah kiosku. Podpora Philips plazmy musí být ověřena na konkrétním modelu.')
+        info=QLabel('Všechny CEC akce jsou ruční. Připravit nastaví adaptér jako Playback. Zapnutí může podle nastavení TV změnit její zdroj; Volba HDMI kiosku a přepínání vstupů jsou dostupné na samostatné stránce Ovladač TV. CEC nepřesouvá obsah kiosku. Podpora Panasonic Viera plazmy musí být ověřena na konkrétním modelu.')
         info.setWordWrap(True); f.addWidget(info)
         self.cec_output=QPlainTextEdit(); self.cec_output.setReadOnly(True); self.cec.result.connect(self.cec_output.setPlainText); f.addWidget(self.cec_output,1)
         buttons=QDialogButtonBox(QDialogButtonBox.StandardButton.Save|QDialogButtonBox.StandardButton.Cancel)

@@ -11,6 +11,7 @@ from .config import save
 from .hardware import HardwareController
 from .cec import CecController
 from .displays import drm_connectors, output_loss_reason, connector_name
+from .splash import SplashSurface
 from .touch import TouchMapper
 from .input import InputManager
 from .remote import RemoteControlWidget
@@ -48,6 +49,7 @@ class MainWindow(QMainWindow):
         data_dir=Path(os.environ.get('XDG_DATA_HOME',str(Path.home()/'.local/share')))/'mediakiosk'/'browser'
         self.apps=ApplicationManager(self.parking,data_dir)
         self.tv=ExternalWindow(self.return_local)
+        self.idle_tv=SplashSurface()
         # Right column (master volume) remains native and permanently visible.
         vp=QWidget(); vp.setFixedWidth(80); vl=QVBoxLayout(vp); vl.setContentsMargins(4,6,4,6)
         title=QLabel('MASTER'); title.setAlignment(Qt.AlignmentFlag.AlignCenter); vl.addWidget(title)
@@ -102,6 +104,7 @@ class MainWindow(QMainWindow):
         screen.geometryChanged.connect(self.display_geometry_changed)
         screen.availableGeometryChanged.connect(self.display_geometry_changed)
     def display_geometry_changed(self,*args):
+        self.update_idle_tv()
         self.reposition_control()
         if self.touch_mapper:self.touch_mapper.invalidate()
         QTimer.singleShot(0,self.ensure_screen)
@@ -275,7 +278,23 @@ class MainWindow(QMainWindow):
         self.output_epoch+=1
         self.external=False; self.output_screen=None; self.output_identity=None; self.output_baseline={}
         self.place_content(); self.tv.hide(); self.update_switch()
+    def update_idle_tv(self):
+        screen=self.external_screen() if self.isVisible() and not self.shutting else None
+        if self.external or screen is None:
+            self.idle_tv.hide(); return
+        if screen.geometry().intersects(self.screen().geometry()):
+            self.idle_tv.hide(); return
+        self.idle_tv.winId()
+        self.idle_tv.windowHandle().setScreen(screen)
+        self.idle_tv.setGeometry(screen.geometry())
+        if not self.idle_tv.isVisible():self.idle_tv.showFullScreen()
+        # A compositor may reject placement. Never cover the local controls.
+        QTimer.singleShot(100,self.check_idle_placement)
+    def check_idle_placement(self):
+        if self.idle_tv.isVisible() and (self.external or self.idle_tv.screen()==self.screen()):
+            self.idle_tv.hide()
     def update_switch(self):
+        self.update_idle_tv()
         self.switch.setText('← Zpět' if self.external else 'TV →'); self.switch.setCheckable(True); self.switch.setChecked(self.external)
         self.switch.setEnabled(self.external or bool(self.current and self.current.spec['allowExternalDisplay'] and self.external_screen()))
     def screens_changed(self,screen):
@@ -325,5 +344,6 @@ class MainWindow(QMainWindow):
     def closeEvent(self,event):
         if self.shutting:event.accept(); return
         self.shutting=True
+        self.idle_tv.hide(); self.idle_tv.deleteLater()
         if self.touch_mapper:self.touch_mapper.stop()
         self.display_timer.stop(); self.cec_timer.stop(); self.cec.stop(); self.hardware.stop(); self.focus_timer.stop(); self.remote.reset(); self.input.close(); self.return_local(); self.audio.stop(); self.apps.shutdown(); self.tv.hide(); self.tv.deleteLater(); super().closeEvent(event)

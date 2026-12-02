@@ -13,6 +13,15 @@ def main():
 
     except (OSError,ValueError,KeyError,TypeError) as e:
         print(f'Chyba konfigurace: {e}',file=sys.stderr);return 2
+    from PySide6.QtWidgets import QApplication, QMessageBox
+    from PySide6.QtCore import Qt, QCoreApplication
+    QCoreApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
+    from mediakiosk.splash import startup_splash
+    app=QApplication(sys.argv[:1]); app.setApplicationName('MediaKiosk'); app.setOrganizationName('MediaKiosk')
+    screens=app.screens(); local=cfg['display'].get('local','')
+    screen=next((s for s in screens if s.name()==local),app.primaryScreen())
+    splash=startup_splash(screen,opts.windowed) if screen else None
+    app.processEvents()
     from mediakiosk.routing import configure_browser_audio
     audio_error = None
     try: configure_browser_audio(cfg['audio'])
@@ -26,11 +35,10 @@ def main():
         print('Widevine CDM:', widevine or 'nenalezen; použij instalátor --with-drm', flush=True)
     except (OSError, ValueError) as exc:
         print('Widevine CDM: '+str(exc), file=sys.stderr, flush=True)
-    from PySide6.QtWidgets import QApplication, QMessageBox
     from mediakiosk.window import MainWindow
-    app=QApplication(sys.argv[:1]); app.setApplicationName('MediaKiosk'); app.setOrganizationName('MediaKiosk')
     from PySide6.QtCore import QTimer
     win=MainWindow(cfg,opts.config,opts.windowed); win.show_local()
+    if splash:splash.finish(win)
     if audio_error:
         QMessageBox.warning(win, 'Webový zvuk je vypnutý', audio_error+' Oprav nastavení a restartuj kiosk.')
     # Let SIGTERM from the session supervisor close virtual inputs and child apps.

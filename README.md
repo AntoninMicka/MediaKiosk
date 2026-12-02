@@ -4,7 +4,7 @@ Samostatný celoobrazovkový multimediální frontend pro Raspberry Pi 5 (a bě�
 
 **moOde bez desktopu:** MediaKiosk nahrazuje Chromium jako klienta stávajícího xinit. Pro potvrzené `localdisplay.service`, účet `tonda` a `-- -nocursor` použij [postup náhrady prohlížeče](OPERATIONS.md#moode-bez-desktopu-náhrada-místního-prohlížeče); XDG autostart je pouze alternativa pro PC s desktopem.
 
-Podrobnosti třetí etapy: **[Instalace balíčku, autostart, logy, HDMI-CEC, hotplug a enkodér](OPERATIONS.md)**. CEC a enkodér jsou standardně vypnuté; skutečný Philips model a hardware čekají na ověření.
+Podrobnosti třetí etapy: **[Instalace balíčku, autostart, logy, HDMI-CEC, hotplug a enkodér](OPERATIONS.md)**. CEC a enkodér jsou standardně vypnuté; ovládání Panasonic Viera uživatel ověřil, probouzení zatím nefunguje.
 
 ## Instalace a první spuštění
 
@@ -63,6 +63,12 @@ Po prvním ověření lze spustit celoobrazovkově:
 ```
 
 Na moOde nezabíjej původní Chromium samostatně: jeho ukončení může zavřít i X server. Použij připravený xinit profil, který spustí MediaKiosk a po jeho ukončení vrátí původní prohlížeč. Nespouštěj současně headless compositor LIVI na stejném DRM zařízení. Postup uživatelské instalace, autostartu a bezpečného návratu popisuje [OPERATIONS.md](OPERATIONS.md). Z celoobrazovkového okna lze při testu odejít pomocí Alt+F4 (pokud jej správce oken obsluhuje) nebo přes ukončení procesu z SSH.
+
+## Úvodní obrazovka a prázdná TV
+
+Při spuštění kiosku se během načítání zobrazí úvodní obrazovka MediaKiosk. Stejný motiv vyplní připojenou TV, když na ní není obsah kiosku; text je „Připraveno k přehrávání“. Po ručním přesunu aplikace na TV pozadí ustoupí obsahu, po návratu se obnoví. Neposílá CEC povely a nemění vstup TV. Při jediném displeji se na místní ovládání nepokládá.
+
+Jde o splash při startu aplikace v grafické relaci. Bootloader, konzole a systémový splash před spuštěním X11 zůstávají záležitostí systému.
 
 ## Ovládání
 
