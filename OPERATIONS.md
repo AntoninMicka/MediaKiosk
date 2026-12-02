@@ -369,3 +369,12 @@ Instalátor vygeneruje `/etc/sudoers.d/mediakiosk-power-UID` s numerickým UID a
 ```
 
 Syntaktická kontrola pravidla a lokální testy nenahrazují skutečné ověření tlačítek na Pi. [Dokumentace sudo](https://www.sudo.ws/docs/man/sudo.man/) vysvětluje režim `-l` pro výpis oprávnění bez vykonání cílového příkazu.
+
+
+### Přechod z Plymouth do pomaleji startujícího X
+
+Uživatel i po potlačení stavových výpisů vidí text „boot stage final“. Přesný zdroj této konkrétní zprávy nebyl na cíli potvrzen. Pro ověřený samostatný moOde xinit se nově nastavuje standardní ukončení Plymouth s `--retain-splash`: daemon se ukončí, ale nevrátí obraz do textového režimu. Poslední snímek má zůstat do převzetí grafiky X serverem. [Dokumentace Plymouth](https://manpages.debian.org/trixie/plymouth/plymouth.1.en.html).
+
+Instalátor čte efektivní ExecStart služby plymouth-quit a přijme pouze standardní příkaz `plymouth quit`. Přidá vlastní `/etc/systemd/system/plymouth-quit.service.d/90-mediakiosk.conf`, zachová vendor pořadí služeb a obnoví konfiguraci přes daemon-reload. Nic nezdržuje pomocí sleep, nepřidává čekání na X a nemění startovací skripty moOde. Drop-in se zahrnuje do první zálohy i kontroly změn a při restore se vrací/odstraňuje. Při chybě aktualizace zůstane předchozí funkční drop-in. Existující nespravovaný soubor stejného jména se nepřepíše.
+
+Aktualizace stávající instalace opět stačí běžným příkazem s `--reboot`; už zapnutý splash se automaticky obnovuje. Fyzický přechod s pomalým startem X stále vyžaduje ověření. Pokud text přesto problikne, pošli výstup `boot-splash.py status`, který nyní obsahuje i logy plymouth-quit/localdisplay a efektivní definice obou služeb. Podle něj lze odlišit předčasný quit, přepnutí VT a přímý textový výstup konkrétní služby.

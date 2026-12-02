@@ -64,6 +64,7 @@ class BootSplashTests(unittest.TestCase):
         for fails in (True,False):
             with self.subTest(fails=fails),tempfile.TemporaryDirectory() as d:
                 base=Path(d); state=base/'state'; theme=base/'theme'; config=base/'plymouth.conf'; stock=base/'stock'; stock.mkdir()
+                quit_override=base/'quit.d/90-mediakiosk.conf'
                 firmware=base/'boot'; firmware.mkdir()
                 (firmware/'config.txt').write_text('# managed by moOde\n[all]\narm_64bit=1\ndisable_splash=1\n')
                 (firmware/'kernel_2712.img').write_bytes(b'kernel')
@@ -73,15 +74,16 @@ class BootSplashTests(unittest.TestCase):
                 (stock/'script.plymouth').write_text('stock')
                 (stock/'script.script').write_text('logo.image = Image("special://logo");\nlogo.sprite = Sprite(logo.image);\nPlymouth.SetDisplayPasswordFunction(password);\nfun refresh_callback () { logo.sprite.SetX(0); }\nPlymouth.SetRefreshFunction(refresh_callback);')
                 picture=base/'splash.png'; picture.write_bytes(b'\x89PNG\r\n\x1a\n')
-                with patch.object(boot,'STATE',state),patch.object(boot,'THEME',theme),patch.object(boot,'CONFIG',config),patch.object(boot,'STOCK',stock),patch.object(boot,'boot_files',return_value=cmdline),patch.object(boot.shutil,'which',return_value='/usr/sbin/update-initramfs'),patch.object(boot,'rebuild',side_effect=[OSError('failure'),None] if fails else None),patch.object(boot.subprocess,'run',return_value=subprocess.CompletedProcess([],0,'usr/share/plymouth/themes/mediakiosk/mediakiosk.plymouth\nusr/lib/modules/6.18.50+rpt-rpi-2712/kernel\n')):
+                with patch.object(boot,'STATE',state),patch.object(boot,'THEME',theme),patch.object(boot,'CONFIG',config),patch.object(boot,'STOCK',stock),patch.object(boot,'boot_files',return_value=cmdline),patch.object(boot,'QUIT_DROPIN',quit_override),patch.object(boot,'standalone_xinit',return_value=True),patch.object(boot,'quit_definition',return_value='[Service]\nExecStart=\nExecStart=-/usr/bin/plymouth quit --retain-splash\n'),patch.object(boot,'reload_units'),patch.object(boot.shutil,'which',return_value='/usr/sbin/update-initramfs'),patch.object(boot,'rebuild',side_effect=[OSError('failure'),None] if fails else None),patch.object(boot.subprocess,'run',return_value=subprocess.CompletedProcess([],0,'usr/share/plymouth/themes/mediakiosk/mediakiosk.plymouth\nusr/lib/modules/6.18.50+rpt-rpi-2712/kernel\n')):
                     if fails:
                         with self.assertRaises(OSError):boot.install(picture)
                         self.assertEqual(cmdline.read_text(),original)
                         self.assertEqual((firmware/'config.txt').read_text(),original_firmware)
-                        self.assertFalse(config.exists()); self.assertFalse(state.exists()); self.assertFalse(theme.exists())
+                        self.assertFalse(config.exists()); self.assertFalse(state.exists()); self.assertFalse(theme.exists()); self.assertFalse(quit_override.exists())
                     else:
                         boot.install(picture)
                         self.assertIn('splash',cmdline.read_text()); self.assertTrue(state.exists())
+                        self.assertIn('--retain-splash',quit_override.read_text())
                         self.assertIn('auto_initramfs=1',(firmware/'config.txt').read_text())
                         boot.install(picture)  # idempotent, keeps first backup
                         installed_manifest=(state/'backup.json').read_text()
@@ -92,6 +94,7 @@ class BootSplashTests(unittest.TestCase):
                         self.assertEqual((theme/'mediakiosk.script').read_text(),installed_script)
                         self.assertIn('auto_initramfs=1',(firmware/'config.txt').read_text())
                         boot.restore()
+                        self.assertFalse(quit_override.exists())
                         self.assertEqual(cmdline.read_text(),original); self.assertFalse(config.exists())
                         self.assertEqual((firmware/'config.txt').read_text(),original_firmware)
 
@@ -174,3 +177,9 @@ status='normal';refresh_callback();assert.equal(opacity,1);
             ('ExecStart=\nRequires=\n',False)):
             with self.subTest(output=output),patch.object(boot.subprocess,'run',return_value=subprocess.CompletedProcess([],0,output)):
                 self.assertEqual(boot.standalone_xinit(),expected)
+
+    def test_quit_retains_frame_without_new_ordering_or_wait(self):
+        value=boot.retain_splash_dropin('{ path=/usr/bin/plymouth ; argv[]=/usr/bin/plymouth quit ; ignore_errors=yes ; }')
+        self.assertIn('ExecStart=-/usr/bin/plymouth quit --retain-splash',value)
+        self.assertNotIn('[Unit]',value); self.assertNotIn('sleep',value)
+        with self.assertRaises(ValueError):boot.retain_splash_dropin('{ path=/custom/quit ; argv[]=/custom/quit ; }')

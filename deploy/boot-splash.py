@@ -17,6 +17,7 @@ STATE=Path('/var/lib/mediakiosk/boot-splash')
 THEME=Path('/usr/share/plymouth/themes/mediakiosk')
 CONFIG=Path('/etc/plymouth/plymouthd.conf')
 STOCK=Path('/usr/share/plymouth/themes/script')
+QUIT_DROPIN=Path('/etc/systemd/system/plymouth-quit.service.d/90-mediakiosk.conf')
 
 
 def boot_files(root=Path('/')):
@@ -57,6 +58,23 @@ def standalone_xinit():
     fields=dict(line.split('=',1) for line in result.stdout.splitlines() if '=' in line)
     return bool(re.search(r'/usr/bin/xinit(?:\s|;|$)',fields.get('ExecStart','')) and
                 'getty@tty1.service' not in (fields.get('Requires','')+' '+fields.get('BindsTo','')))
+
+
+def retain_splash_dropin(exec_start):
+    # Only replace the standard Plymouth quit command; retain vendor ordering.
+    match=re.search(r'path=(/(?:usr/)?bin/plymouth)\s*;',exec_start)
+    if not match or not re.search(r'argv\[\]=/(?:usr/)?bin/plymouth\s+quit(?:\s*;|\s+--retain-splash\s*;)',exec_start):
+        raise ValueError('Nerozpoznaný ExecStart plymouth-quit.service; ukončení splashe nebylo změněno.')
+    return '[Service]\n# MediaKiosk: retain last frame until X takes over\nExecStart=\nExecStart=-'+match.group(1)+' quit --retain-splash\n'
+
+
+def quit_definition():
+    result=subprocess.run(['systemctl','show','plymouth-quit.service','--property=ExecStart','--value'],capture_output=True,text=True,timeout=5,check=True)
+    return retain_splash_dropin(result.stdout)
+
+
+def reload_units():
+    subprocess.run(['systemctl','daemon-reload'],check=True)
 
 
 def command_line(text,hide_console=False):
@@ -176,7 +194,8 @@ def install(image):
     new_config=theme_config(CONFIG.read_text() if CONFIG.exists() else '')
     hide_console=standalone_xinit()
     new_cmdline=command_line(cmdline.read_text(),hide_console=hide_console)
-    if hide_console:print('Samostatný xinit: přihlašovací prompt tty1 bude při příštím bootu skryt.')
+    handoff=quit_definition() if hide_console else None
+    if hide_console:print('Samostatný xinit: potlačení textů a ponechání posledního snímku Plymouth do startu X.')
     if not shutil.which('update-initramfs'):raise ValueError('Chybí initramfs-tools.')
     previous=None
     if STATE.is_dir() and THEME.is_dir() and (STATE/'backup.json').is_file():
@@ -186,9 +205,12 @@ def install(image):
         else:raise ValueError('Boot nastavení se změnilo mimo instalátor; porovnej zálohu '+str(STATE))
     if previous is None and (STATE.exists() or THEME.exists()):
         raise ValueError('Boot splash již existuje. Před novou instalací spusť restore; původní záloha nebude přepsána.')
+    if handoff and QUIT_DROPIN.exists() and (not previous or str(QUIT_DROPIN) not in previous.get('installed',{})):
+        raise ValueError('Existující Plymouth drop-in není spravovaný touto instalací: '+str(QUIT_DROPIN))
     # Everything is checked and the picture rendered before the first system write.
     if not image.is_file() or image.read_bytes()[:8]!=b'\x89PNG\r\n\x1a\n':raise ValueError('Chybí PNG obrázek.')
-    before={str(path):path.read_text() if path.exists() else None for path in (cmdline,CONFIG,firmware)}
+    paths=(cmdline,CONFIG,firmware,*([QUIT_DROPIN] if handoff else []))
+    before={str(path):path.read_text() if path.exists() else None for path in paths}
     originals=dict(before)
     STATE.mkdir(parents=True,mode=0o700,exist_ok=True)
     if previous:
@@ -207,8 +229,11 @@ def install(image):
         shutil.copyfile(image,THEME/'splash.png')
         CONFIG.parent.mkdir(parents=True,exist_ok=True)
         CONFIG.write_text(new_config); cmdline.write_text(new_cmdline)
+        if handoff:
+            QUIT_DROPIN.parent.mkdir(parents=True,exist_ok=True)
+            QUIT_DROPIN.write_text(handoff)
         select_theme(selector)
-        for path in (cmdline,CONFIG,firmware):manifest['installed'][str(path)]=hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in paths:manifest['installed'][str(path)]=hashlib.sha256(path.read_bytes()).hexdigest()
         (STATE/'backup.json').write_text(json.dumps(manifest))
         rebuild()
         images=[p for p in cmdline.parent.glob('initramfs*') if p.is_file() and re.fullmatch(r'initramfs[\w+-]*',p.name)]
@@ -224,6 +249,7 @@ def install(image):
         firmware.write_text(new_firmware)
         manifest['installed'][str(firmware)]=hashlib.sha256(firmware.read_bytes()).hexdigest()
         (STATE/'backup.json').write_text(json.dumps(manifest))
+        if handoff:reload_units()
     except Exception:
         for path,content in before.items():
             target=Path(path)
@@ -234,6 +260,7 @@ def install(image):
             shutil.copytree(rollback/'theme',THEME)
             select_theme(selector)
         else:restore_selector(selector)
+        if handoff:reload_units()
         # Rebuild the original theme too, in case the failed update touched images.
         try:rebuild()
         except Exception:
@@ -263,6 +290,7 @@ def restore():
     manifest['installed']={filename:(hashlib.sha256(Path(filename).read_bytes()).hexdigest() if Path(filename).exists() else None) for filename in manifest['originals']}
     (STATE/'backup.json').write_text(json.dumps(manifest))
     rebuild()
+    if str(QUIT_DROPIN) in manifest['originals']:reload_units()
     shutil.rmtree(THEME); shutil.rmtree(STATE)
     print('Původní boot nastavení obnoveno; restart není proveden automaticky.')
 
@@ -282,7 +310,8 @@ def main():
             except OSError as exc:print(exc)
         print('Distribuční výběr tématu:',theme_selector())
         for command in (['systemctl','status','plymouth-start.service','--no-pager'],
-                        ['journalctl','-b','-u','plymouth-start.service','--no-pager','-n','40']):
+                        ['journalctl','-b','-u','plymouth-start.service','-u','plymouth-quit.service','-u','localdisplay.service','--no-pager','-n','80'],
+                        ['systemctl','cat','plymouth-quit.service','localdisplay.service']):
             print('\n'+' '.join(command),flush=True)
             subprocess.run(command,check=False)
         return
