@@ -56,3 +56,27 @@ class InstallerTests(unittest.TestCase):
             with self.assertRaises(subprocess.CalledProcessError):
                 installer.main(['--skip-deps','--with-drm'])
         self.assertFalse(any('install' in c.args[0] for c in run.call_args_list))
+
+
+    def test_local_reboot_follows_install_and_autostart(self):
+        with patch.object(installer.os,'getuid',return_value=1000), patch.object(installer.subprocess,'run') as run:
+            installer.main(['--skip-deps','--autostart','--reboot'])
+        calls = [c.args[0] for c in run.call_args_list]
+        self.assertIn('enable-autostart',calls[-2])
+        self.assertEqual(calls[-1],['sudo','shutdown','-r','+1'])
+
+    def test_remote_reboot_uses_separate_terminal_after_transfer(self):
+        with patch.object(installer.subprocess,'run') as run:
+            installer.main(['--remote','user@host','--port','2222','--skip-deps','--reboot'])
+        calls = run.call_args_list
+        self.assertEqual(len(calls),2)
+        self.assertNotIn('--reboot',calls[0].args[0][-1])
+        self.assertIn('input',calls[0].kwargs)
+        self.assertEqual(calls[1].args[0],['ssh','-t','-p','2222','user@host','sudo shutdown -r +1'])
+
+    def test_failed_install_never_schedules_reboot(self):
+        for options in (['--skip-deps','--reboot'],['--remote','user@host','--skip-deps','--reboot']):
+            with self.subTest(options=options), patch.object(installer.os,'getuid',return_value=1000), patch.object(installer.subprocess,'run',side_effect=subprocess.CalledProcessError(1,'install')) as run:
+                with self.assertRaises(subprocess.CalledProcessError):installer.main(options)
+                self.assertEqual(run.call_count,1)
+                self.assertFalse(any('shutdown' in str(c.args[0]) for c in run.call_args_list))

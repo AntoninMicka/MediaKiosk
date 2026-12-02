@@ -35,6 +35,15 @@ Volitelná instalace systémového Widevine CDM pro DRM:
 
 Po restartu kiosku otevři v horní liště webového prohlížeče **DRM**. Podrobnosti a požadavky cílového systému: [DRM / Widevine](OPERATIONS.md#drm--widevine-pro-vestavěný-prohlížeč).
 
+Volba `--reboot` po úspěšné instalaci a případném nastavení autostartu naplánuje restart cílového počítače za jednu minutu:
+
+```sh
+./deploy/install.sh --with-drm --reboot
+./deploy/install.sh --remote tonda@raspberrypi.local --with-drm --reboot
+```
+
+Restart vyžaduje sudo; přes SSH se autorizuje v samostatném terminálu po dokončení přenosu. Při chybě instalace se neplánuje. Naplánovaný restart lze na cíli zrušit pomocí `sudo shutdown -c`. Spuštění kiosku po restartu vyžaduje nastavený moOde profil nebo desktopový autostart.
+
 SSH používá běžné ověřování a kontrolu klíče serveru. Závislosti se instalují přes terminál se sudo, zdroje se přenesou do dočasného adresáře a po instalaci odstraní. Aplikace se automaticky nespouští; výstup a zvuk ověř na cíli. Instalátor neupravuje moOde ani jeho služby.
 
 Balíčky lze nainstalovat i přímo:

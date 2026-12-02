@@ -15,6 +15,7 @@ PACKAGES = ['python3', 'python3-pyside6.qtwidgets', 'python3-pyside6.qtwebengine
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--reboot', action='store_true', help='Po úspěšné instalaci naplánovat restart cíle za 1 minutu (sudo)')
     parser.add_argument('--with-drm', action='store_true', help='Doplnit systémový Widevine (libwidevinecdm0 z repozitáře cíle)')
     parser.add_argument('--remote', help='SSH cíl, například tonda@raspberrypi.local')
     parser.add_argument('--port', type=int, default=22)
@@ -43,6 +44,9 @@ def main(argv=None):
         command = ('set -eu; work=$(mktemp -d); trap \'rm -rf -- "$work"\' EXIT HUP INT TERM; '
                    'tar -xzf - -C "$work"; /usr/bin/python3 "$work/deploy/installer.py" --skip-deps '+shlex.join([o for o in options if o != '--skip-deps']))
         subprocess.run(ssh+[command], input=data.getvalue(), check=True)
+        if args.reboot:
+            subprocess.run(ssh[:1]+['-t']+ssh[1:]+['sudo shutdown -r +1'], check=True)
+            print('Instalace dokončena. Restart vzdáleného cíle naplánován za 1 minutu; zrušení na cíli: sudo shutdown -c', flush=True)
         return
     if os.getuid() == 0: parser.error('Spusť jako běžný uživatel, ne root.')
     if not args.skip_deps:
@@ -59,6 +63,10 @@ def main(argv=None):
     subprocess.run(['/usr/bin/python3', str(ROOT/'deploy/manage.py'), 'install', *prefix], check=True)
     if args.autostart:
         subprocess.run(['/usr/bin/python3', str(ROOT/'deploy/manage.py'), 'enable-autostart', *prefix], check=True)
+    if args.reboot:
+        subprocess.run(['sudo', 'shutdown', '-r', '+1'], check=True)
+        print('Instalace dokončena. Restart naplánován za 1 minutu; zrušení: sudo shutdown -c', flush=True)
+        return
     print('Hotovo. Spusť '+str(Path(args.prefix or Path.home()/'.local')/'bin/mediakiosk')+' --windowed')
 
 
