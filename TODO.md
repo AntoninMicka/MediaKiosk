@@ -5,6 +5,7 @@
 - [x] **HBO a webový zvuk:** uživatel 2. 12. 2026 potvrdil funkční zvuk i HBO na cílovém zařízení. Tím není potvrzena kompatibilita všech DRM služeb ani regulace všech rendererů moOde.
 - [x] **Ovládání TV:** uživatel 2. 12. 2026 potvrdil funkční ovládání a uspání.
 - [ ] **Probuzení Panasonic Viera:** uživatel potvrdil funkční ovládání po doplnění TV ovladače, probouzení stále nefunguje. Příčina v TV nebo jejím nastavení není potvrzená; přesný model zatím není známý.
+- [ ] **Neviditelný kurzor na TV:** uživatel 2. 12. 2026 hlásí, že kurzor nevidí. V kódu aplikace nic kurzor neskrývá. Nejpravděpodobnější příčinou je `-nocursor` ve spuštění X, příčina zatím není ověřená na zařízení (bylo nedostupné). Ověřit `systemctl cat localdisplay.service | grep ExecStart`, `ps -eo args | grep [X]org` a existenci `/var/lib/mediakiosk/cursor.json`. Pokud tam `-nocursor` je: `./deploy/install.sh --remote tonda@192.168.100.102 --show-cursor --reboot`. Výpis `systemctl cat` musí končit drop-inem `90-mediakiosk.conf` se značkou MediaKiosk.
 
 ## Zásady projektu (neměnit)
 
