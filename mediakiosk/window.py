@@ -11,6 +11,7 @@ from .config import save
 from .hardware import HardwareController
 from .cec import CecController
 from .displays import drm_connectors, output_loss_reason, connector_name
+from .touch import TouchMapper
 from .input import InputManager
 from .remote import RemoteControlWidget
 from .external import ExternalApplication, focus_window, focused_window, command
@@ -29,6 +30,9 @@ class MainWindow(QMainWindow):
         if not windowed:self.setWindowFlag(Qt.WindowType.FramelessWindowHint)
         self.output_screen=None; self.output_baseline={}; self.output_identity=None; self.output_epoch=0; self.cec_context=None
         self.watched_screens=set()
+        self.control_screen = None
+        self.touch_output_known = False
+        self.touch_mapper = None
         self.external=False; self.current=None; self.selected=None; self.shutting=False
         self.host=QWidget(); self.setCentralWidget(self.host); grid=QGridLayout(self.host)
         grid.setContentsMargins(4,4,4,4); grid.setSpacing(4)
@@ -97,6 +101,8 @@ class MainWindow(QMainWindow):
         screen.geometryChanged.connect(self.display_geometry_changed)
         screen.availableGeometryChanged.connect(self.display_geometry_changed)
     def display_geometry_changed(self,*args):
+        self.reposition_control()
+        if self.touch_mapper:self.touch_mapper.invalidate()
         QTimer.singleShot(0,self.ensure_screen)
         if self.external and self.current and self.output_screen in QApplication.screens():
             self.remote.reset()
@@ -206,13 +212,34 @@ class MainWindow(QMainWindow):
         if self.external and not isinstance(self.current,ExternalApplication):self.current.view.setFocus()
     def local_screen(self):
         screens=QApplication.screens(); name=self.cfg['display'].get('local','')
-        return next((s for s in screens if name and s.name()==name),QApplication.primaryScreen())
+        if name:return next((s for s in screens if s.name()==name), None)
+        if self.control_screen in screens:return self.control_screen
+        return QApplication.primaryScreen()
     def external_screen(self):
         screens=QApplication.screens(); own=self.screen() if self.isVisible() else self.local_screen(); name=self.cfg['display'].get('external','')
         if name:return next((s for s in screens if s.name()==name and s!=own),None)
         return next((s for s in screens if s!=own),None)
+    def touch_topology(self):
+        if QApplication.platformName() != 'xcb' or self.shutting:return None
+        if not self.touch_output_known:return None
+        screen = self.control_screen
+        if screen not in QApplication.screens():return None
+        # All geometry matters: adding TV can enlarge the X root without moving DSI.
+        layout = tuple(sorted((s.name(), s.geometry().x(), s.geometry().y(),
+                               s.geometry().width(), s.geometry().height())
+                              for s in QApplication.screens()))
+        return (screen.name(), layout)
+    def reposition_control(self):
+        if self.shutting or self.windowed:return
+        screen = self.local_screen()
+        if screen is not None and self.windowHandle():
+            self.windowHandle().setScreen(screen)
+            self.setGeometry(screen.geometry())
     def show_local(self):
-        s=self.local_screen(); self.winId()
+        s=self.local_screen(); self.control_screen=s; self.winId()
+        self.touch_output_known = bool(s and (self.cfg['display'].get('local') or len(QApplication.screens()) == 1))
+        if not self.touch_output_known:
+            logging.getLogger(__name__).warning('Dotyk: vyber ovládací displej v Nastavení → Displeje a restartuj kiosk; při startu s více displeji jej nelze bezpečně určit.')
         if s:self.windowHandle().setScreen(s); self.move(s.geometry().topLeft())
         if self.windowed:self.show()
         else:
@@ -220,6 +247,8 @@ class MainWindow(QMainWindow):
             self.showFullScreen()
         self.windowHandle().screenChanged.connect(lambda _:self.update_switch())
         self.update_switch()
+        if QApplication.platformName() == 'xcb' and self.touch_mapper is None:
+            self.touch_mapper = TouchMapper(self.touch_topology, self)
     def toggle_display(self):
         if self.external:self.return_local();return
         if self.current is None or not self.current.spec['allowExternalDisplay']:return
@@ -250,8 +279,10 @@ class MainWindow(QMainWindow):
         self.switch.setEnabled(self.external or bool(self.current and self.current.spec['allowExternalDisplay'] and self.external_screen()))
     def screens_changed(self,screen):
         self.watch_screen(screen); self.update_switch()
+        self.display_geometry_changed()
     def screen_removed(self,screen):
         self.watched_screens.discard(screen)
+        if self.touch_mapper:self.touch_mapper.invalidate()
         if self.external and screen==self.output_screen:self.fallback_local('TV výstup zmizel z grafické relace.')
         QTimer.singleShot(0,self.ensure_screen); QTimer.singleShot(0,self.update_switch)
     def fallback_local(self,reason):
@@ -283,4 +314,6 @@ class MainWindow(QMainWindow):
         # Display selection only affects next explicit move, local placement next startup.
     def closeEvent(self,event):
         if self.shutting:event.accept(); return
-        self.shutting=True; self.display_timer.stop(); self.cec_timer.stop(); self.cec.stop(); self.hardware.stop(); self.focus_timer.stop(); self.remote.reset(); self.input.close(); self.return_local(); self.audio.stop(); self.apps.shutdown(); self.tv.hide(); self.tv.deleteLater(); super().closeEvent(event)
+        self.shutting=True
+        if self.touch_mapper:self.touch_mapper.stop()
+        self.display_timer.stop(); self.cec_timer.stop(); self.cec.stop(); self.hardware.stop(); self.focus_timer.stop(); self.remote.reset(); self.input.close(); self.return_local(); self.audio.stop(); self.apps.shutdown(); self.tv.hide(); self.tv.deleteLater(); super().closeEvent(event)

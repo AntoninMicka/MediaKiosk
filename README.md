@@ -105,6 +105,8 @@ xrandr --query
 
 Oba výstupy musí být povolené v režimu rozšířené plochy. Na Waylandu je umístění top-level oken v kompetenci compositoru; `QWindow.setScreen()` je požadavek, nikoliv garance. Kiosk zkouší umístění a při detekci stejného monitoru vrátí obsah zpět. Problém lze řešit pravidly compositoru pro okna `MediaKiosk` a `MediaKiosk – TV`, nebo testem v X11 (`QT_QPA_PLATFORM=xcb /usr/bin/python3 main.py` z existující X11 relace). Plynulost reparentingu webového widgetu ani chování při odpojení HDMI není ověřeno na RPi.
 
+Při ztrátě dotyku po připojení HDMI použij [postup pro dotyk a TV](OPERATIONS.md#dotyk-po-připojení-tv-x11). Pro X11 kiosk obnovuje mapování jednoho přímého dotykového zařízení na zvolený ovládací displej; instalátor doplňuje `xinput`.
+
 ## Webové služby a relace
 
 Každá aktivovaná aplikace má vlastní `QWebEngineView` s vlastním stavem stránky; sdílí perzistentní profil pro přihlášení. `keepAlive` zachovává instanci při přepnutí, včetně možného přehrávání na pozadí. Při vypnutí volby se instance po opuštění odstraní. Změna URL nebo odstranění aplikace instanci zruší. Nejde o oddělené bezpečnostní profily pro každou službu. Některé popupy, SSO a multimediální kodeky mohou být omezené; uživatelsky vyvolané HTTP(S) popupy se otevřou v témže widgetu. Widevine/DRM (HBO Max, Spotify Web apod.) není garantováno. Externí aplikace lze přidat v Nastavení samostatným tlačítkem; webový katalog stále obsahuje pouze webové předlohy.

@@ -210,3 +210,24 @@ Při přípravě 0.3.2 prošlo 49/49 testů, kontrola syntaxe Pythonu, `sh -n` a
 Automatické testy pokrývají čistou logiku, offscreen Qt, pomocné procesy a instalaci do dočasného prefixu. ALSA je při zkoušce obnovy nahrazena skutečně spuštěným testovacím `amixer` skriptem, nikoli fyzickým mixerem. Supervisor se testuje skutečným pomocným procesem bez GUI; výsledek nepotvrzuje akceptaci Qt WebEngine v grafické relaci. Čistý ARM64/PC systém, autostart při skutečném přihlášení, odpojení HDMI, Philips CEC, enkodér a renderery jsou otevřené hardwarové testy v TODO.md.
 
 Použité specifikace: [XDG autostart](https://specifications.freedesktop.org/autostart/latest/), [Desktop Entry Exec](https://specifications.freedesktop.org/desktop-entry/latest/exec-variables.html), [Qt QScreen](https://doc.qt.io/qt-6/qscreen.html), [Linux HDMI-CEC](https://kernel.org/doc/html/latest/admin-guide/media/cec.html).
+
+
+## Dotyk po připojení TV (X11)
+
+Připojení HDMI může rozšířit souřadnicovou plochu X11. Dotykový displej pak může mířit do celé plochy včetně TV. MediaKiosk nyní drží původní ovládací displej i při změně primárního monitoru a při změně rozložení obnoví vazbu jednoho rozpoznaného přímého dotykového zařízení na tento výstup. Používá asynchronní `xinput --map-to-output`, bez root a bez úprav konfigurace moOde. Relativní myš, touchpad ani virtuální dálkový ovladač se nemapují. Podrobnosti příkazu: [manuál xinput](https://manpages.debian.org/bookworm/xinput/xinput.1.en.html).
+
+Na cíli doplň balíček `sudo apt-get install xinput` nebo znovu spusť instalátor. V Nastavení → Displeje vyber jméno malého displeje jako **Ovládací displej** a restartuj kiosk. Při automatickém výběru lze dotykový výstup bezpečně určit, pokud kiosk startuje pouze s malým displejem; tuto volbu pak drží i po připojení TV. Při startu s více displeji bez explicitní volby se mapování nemění. Totéž platí, pokud je nalezeno více dotykových zařízení.
+
+Ověření na zařízení: klepni do všech čtyř rohů a na tlačítka Nastavení/hlasitosti; připoj TV bez stisku TV → a zopakuj test; potom TV odpoj a znovu připoj. Ověř také start s oběma připojenými displeji. Výsledek této fyzické zkoušky není nahrazen automatickými testy.
+
+Pokud dotyk dál nefunguje, pod účtem grafické relace pořiď výstupy před připojením i po něm:
+
+```sh
+DISPLAY=:0 xrandr --query
+DISPLAY=:0 xinput --list --long
+# Pro ID skutečného dotykového zařízení z předchozího výpisu:
+DISPLAY=:0 xinput --list-props ID
+journalctl -u localdisplay.service -b --no-pager -n 100
+```
+
+Mapování se vztahuje pouze na X11. V nativním Waylandu je vazba vstupu na výstup záležitostí compositoru. Chyby detekce a mapování jsou v `~/.local/state/mediakiosk/session.log`; žádné zařízení se automaticky nezakazuje. Pokud ovládací displej zmizí, dotyk se nepřesměruje na náhradní TV.
