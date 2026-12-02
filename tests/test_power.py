@@ -17,9 +17,7 @@ class PowerTests(unittest.TestCase):
     def setUpClass(cls):cls.app=QApplication.instance() or QApplication([])
 
     def test_only_allowlisted_actions_without_shell(self):
-        self.assertEqual(power_command('reboot')[-3:],['Reboot','b','false'])
-        self.assertIn('org.freedesktop.login1',power_command('reboot'))
-        self.assertNotIn('sudo',power_command('reboot'))
+        self.assertEqual(power_command('reboot'),['sudo','-n','/usr/bin/systemctl','--no-ask-password','reboot'])
         with self.assertRaises(ValueError):power_command('reboot; echo bad')
 
     def test_cancelled_confirmation_never_requests_poweroff(self):
@@ -31,22 +29,25 @@ class PowerTests(unittest.TestCase):
                 dialog.choose('reboot'); run.assert_called_once_with('reboot')
         finally:dialog.reject(); parent.close()
 
-    def test_polkit_is_limited_to_named_account_and_power_actions(self):
+    def test_sudoers_grants_only_two_fixed_commands_to_numeric_uid(self):
         spec=importlib.util.spec_from_file_location('setup_power',Path(__file__).resolve().parent.parent/'deploy/setup-power.py')
         module=importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
-        value=module.rule('tonda')
-        self.assertIn('subject.user === "tonda"',value)
-        self.assertNotIn('ignore-inhibit',value); self.assertNotIn('exec',value)
+        value=module.sudoers_rule(1000)
+        self.assertIn('#1000 ALL=(root) NOPASSWD:',value)
+        self.assertEqual(value.count('/usr/bin/systemctl --no-ask-password'),2)
+        self.assertNotIn('*',value); self.assertNotIn('--force',value)
+        with self.assertRaises(ValueError):module.sudoers_rule(0)
 
-    def test_setup_checks_capabilities_without_issuing_power_action(self):
+    def test_setup_only_lists_permissions_and_reports_actual_error(self):
         import subprocess
         spec=importlib.util.spec_from_file_location('setup_power_check',Path(__file__).resolve().parent.parent/'deploy/setup-power.py')
         module=importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
-        with patch.object(module.subprocess,'run',return_value=subprocess.CompletedProcess([],0,'s "yes"\n')) as run:
+        with patch.object(module.subprocess,'run',return_value=subprocess.CompletedProcess([],0,'allowed')) as run:
             module.check_authorization()
-        self.assertEqual([c.args[0][-1] for c in run.call_args_list],['CanReboot','CanPowerOff'])
-        with patch.object(module.subprocess,'run',return_value=subprocess.CompletedProcess([],0,'s "challenge"\n','')):
-            with self.assertRaises(ValueError):module.check_authorization()
+        for call in run.call_args_list:
+            self.assertEqual(call.args[0][:4],['sudo','-n','-l','--'])
+        with patch.object(module.subprocess,'run',return_value=subprocess.CompletedProcess([],1,'','specific policy failure')):
+            with self.assertRaisesRegex(ValueError,'specific policy failure'):module.check_authorization()
 
     def test_refresh_handles_protected_rules_directory(self):
         import subprocess,sys
@@ -55,17 +56,17 @@ class PowerTests(unittest.TestCase):
         module=importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
         original=Path.is_file
         def protected(path):
-            if str(path).startswith('/etc/polkit-1/rules.d'):raise PermissionError('protected')
-            if str(path).endswith('org.freedesktop.login1.policy'):return True
+            if str(path).startswith(('/etc/polkit-1/rules.d','/etc/sudoers.d')):raise PermissionError('protected')
+            if str(path)=='/usr/bin/systemctl':return True
             return original(path)
         for present in (True,False):
             with self.subTest(present=present),patch.object(sys,'argv',['setup-power.py','--refresh']),patch.object(module.os,'getuid',return_value=1000),patch.object(module.pwd,'getpwuid',return_value=SimpleNamespace(pw_name='tonda')),patch.object(Path,'is_file',protected),patch.object(module,'check_authorization') as check,patch.object(module.subprocess,'run',return_value=subprocess.CompletedProcess([],0,'present\n' if present else 'absent\n')) as run:
                 module.main()
                 first=run.call_args_list[0].args[0]
                 self.assertEqual(first[:2],['sudo','/usr/bin/python3'])
-                self.assertEqual(first[-1],'/etc/polkit-1/rules.d/60-mediakiosk-power-1000.rules')
+                self.assertEqual(first[-1],'/etc/sudoers.d/mediakiosk-power-1000')
                 self.assertEqual(check.call_count,1 if present else 0)
-                self.assertEqual(run.call_count,3 if present else 1)
+                self.assertEqual(run.call_count,5 if present else 2)
                 self.assertFalse(any('-m' in call.args[0] and '0755' in call.args[0] for call in run.call_args_list))
 
     def test_rule_probe_does_not_hide_sudo_failure_as_missing_rule(self):

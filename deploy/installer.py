@@ -16,7 +16,7 @@ PACKAGES = ['python3', 'python3-pyside6.qtwidgets', 'python3-pyside6.qtwebengine
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--defer-boot-refresh', action='store_true', help=argparse.SUPPRESS)
-    parser.add_argument('--power-controls', action='store_true', help='Povolit restart/vypnutí z GUI pro kiosk účet pomocí polkit')
+    parser.add_argument('--power-controls', action='store_true', help='Povolit restart/vypnutí z GUI pro kiosk účet pomocí omezeného sudoers pravidla')
     parser.add_argument('--boot-splash', action='store_true', help='Zapnout systémový Plymouth splash na Raspberry Pi s initramfs')
     parser.add_argument('--reboot', action='store_true', help='Po úspěšné instalaci naplánovat restart cíle za 1 minutu (sudo)')
     parser.add_argument('--with-drm', action='store_true', help='Doplnit systémový Widevine (libwidevinecdm0 z repozitáře cíle)')
@@ -29,7 +29,7 @@ def main(argv=None):
     if args.prefix and not Path(args.prefix).is_absolute(): parser.error('--prefix musí být absolutní cesta na cíli')
     if not 1 <= args.port <= 65535: parser.error('Neplatný SSH port')
     packages = PACKAGES + (['libwidevinecdm0'] if args.with_drm else [])
-    if args.power_controls: packages += ['polkitd']
+    if args.power_controls: packages += ['sudo']
     if args.boot_splash: packages += ['plymouth','plymouth-themes','initramfs-tools']
     options = []
     if args.with_drm: options += ['--with-drm']

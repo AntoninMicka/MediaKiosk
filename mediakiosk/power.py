@@ -5,8 +5,7 @@ from PySide6.QtWidgets import QDialog,QVBoxLayout,QPushButton,QLabel,QMessageBox
 
 def power_command(action):
     if action not in ('poweroff','reboot'):raise ValueError('Neznámá akce napájení.')
-    method={'poweroff':'PowerOff','reboot':'Reboot'}[action]
-    return ['busctl','--system','--allow-interactive-authorization=no','call','org.freedesktop.login1','/org/freedesktop/login1','org.freedesktop.login1',method,'b','false']
+    return ['sudo','-n','/usr/bin/systemctl','--no-ask-password',action]
 
 
 class PowerController(QObject):
@@ -25,7 +24,7 @@ class PowerController(QObject):
         self.result.emit(ok,'Systém přijal požadavek.' if ok else message or 'Systém požadavek odmítl nebo neodpověděl.')
     def error(self,error):
         if error==QProcess.ProcessError.FailedToStart:
-            self.timer.stop(); self.result.emit(False,'Nelze spustit busctl (balíček systemd).')
+            self.timer.stop(); self.result.emit(False,'Nelze spustit sudo. Oprávnění nastav instalační volbou --power-controls.')
 
 
 class PowerDialog(QDialog):

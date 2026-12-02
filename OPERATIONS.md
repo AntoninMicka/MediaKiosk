@@ -300,7 +300,7 @@ Plymouth zobrazuje motiv od inicializace grafického výstupu v Linuxu. Nenahraz
 
 ## Napájení z lišty
 
-Tlačítko **⏻** nabídne ukončení MediaKiosk, restart a vypnutí počítače. Restart a vypnutí vyžadují potvrzení a používají přímo neinteraktivní metody `Reboot(false)` / `PowerOff(false)` služby login1 přes systémový D-Bus; bez oprávnění se zobrazí skutečná chyba. Ukončení kiosku není vypnutí počítače: v moOde profilu může pokračovat původní Chromium.
+Tlačítko **⏻** nabídne ukončení MediaKiosk, restart a vypnutí počítače. Restart a vypnutí vyžadují potvrzení a používají `sudo -n /usr/bin/systemctl --no-ask-password reboot` nebo `poweroff`; bez oprávnění se zobrazí skutečná chyba. Ukončení kiosku není vypnutí počítače: v moOde profilu může pokračovat původní Chromium.
 
 Pro relaci bez desktopové autorizace lze při vzdálené instalaci povolit omezené pravidlo:
 
@@ -308,7 +308,7 @@ Pro relaci bez desktopové autorizace lze při vzdálené instalaci povolit omez
 ./deploy/install.sh --remote tonda@raspberrypi.local --boot-splash --power-controls --reboot
 ```
 
-Volba `--power-controls` doplní polkitd a pomocí sudo nainstaluje pravidlo pro právě instalující účet. Povolí pouze login1 restart/vypnutí včetně variant pro více relací, bez ignorování inhibitorů. Oprávnění platí pro všechny procesy tohoto účtu, nikoli jen GUI. GUI neběží jako root. Pravidlo lze na cíli odebrat:
+Volba `--power-controls` doplní sudo a nainstaluje přesné sudoers pravidlo pro UID instalujícího účtu. Povolí pouze dva uvedené příkazy systemctl, bez shellu, libovolných argumentů nebo --force. Oprávnění platí pro všechny procesy tohoto účtu, nikoli jen GUI. GUI neběží jako root. Pravidlo lze na cíli odebrat:
 
 ```sh
 /usr/bin/python3 ~/.local/lib/mediakiosk/deploy/setup-power.py --remove
@@ -341,7 +341,7 @@ Při aktualizaci splashe instalátor zkontroluje efektivní `localdisplay.servic
 Použitý parametr maskuje pouze uvedenou službu po dobu daného bootu: [systemd-debug-generator](https://www.freedesktop.org/software/systemd/man/latest/systemd-debug-generator.html). Vrácení původního cmdline přes `boot-splash.py restore` změnu odstraní pro následující boot. Při ručním návratu pouze loginu odeber z cmdline právě `systemd.mask=getty@tty1.service`; nejprve porovnej zálohu. Fyzický přechod splash → kiosk je po aktualizaci stále potřeba ověřit na zařízení.
 
 
-### Ověření oprávnění a stavové texty při bootu
+### Dřívější ověření přes login1 a stavové texty při bootu
 
 `setup-power.py` nyní po instalaci pravidla dotáže `CanReboot` i `CanPowerOff`. Instalace se označí jako úspěšná pouze při odpovědi `yes` pro obě akce. Dotazy nic nevypínají ani nerestartují. GUI volá přímo tutéž službu login1 a nevyužívá alternativní cesty systemctl. Existující pravidlo se při další instalaci automaticky obnoví a ověří; pokud ještě nainstalované není, použij výslovně `--power-controls`.
 
@@ -354,3 +354,18 @@ Použitý parametr maskuje pouze uvedenou službu po dobu daného bootu: [system
 Jestliže instalátor skončí na ověření práv, nepoužije plánovaný reboot a vypíše skutečný důvod. Výpis kontroly je potřeba uchovat pro další diagnostiku; samotná existence pravidla nepotvrzuje jeho účinnost. Oprávnění musí patřit účtu, pod kterým skutečně běží kiosk.
 
 Uživatel upřesnil, že při bootu vidí spíše náběhové stavové texty služeb než login. Pro samostatný moOde xinit se proto do zálohovaného cmdline nově nastavuje `systemd.show_status=false`; potlačení getty samo tento výpis neřeší. Parametr nemění journal, SSH ani sériovou konzoli. Přímý výstup konkrétní služby na tty může vyžadovat další diagnostiku. [Dokumentace systemd ShowStatus](https://www.freedesktop.org/software/systemd/man/255/init.html).
+
+
+### Napájení na moOde bez dostupného login1 (aktuální cesta)
+
+Po selhání dotazu CanReboot na cílovém moOde byla cesta přes login1 nahrazena dvěma přesnými sudoers příkazy. GUI nyní volá `sudo -n /usr/bin/systemctl --no-ask-password reboot` nebo `poweroff`. GUI zůstává pod běžným účtem. Nevyžaduje se login1, polkit pravidlo ani interaktivní heslo při stisku tlačítka. Příčina nedostupnosti login1 na konkrétním cíli není samotným návratovým kódem potvrzená.
+
+Instalátor vygeneruje `/etc/sudoers.d/mediakiosk-power-UID` s numerickým UID a přesnými argumenty obou příkazů, zkontroluje syntax přes `visudo -cf` a nainstaluje ho jako root:root s oprávněním 0440. Pak jako kiosk uživatel ověří oba příkazy pouze pomocí `sudo -n -l -- …`, tedy bez provedení rebootu či vypnutí. Chyba obsahuje skutečný stderr. Po úspěchu odstraní staré vlastní polkit pravidlo. `--refresh` rozpozná i starou polkit instalaci a převede ji na tuto cestu; `--remove` odstraní obě vlastní pravidla. Přístup do chráněných adresářů se kontroluje přes sudo, jejich oprávnění se nemění.
+
+```sh
+./deploy/install.sh --remote tonda@192.168.100.102 --power-controls --reboot
+# Pouze nedestruktivní kontrola na cíli:
+/usr/bin/python3 ~/.local/lib/mediakiosk/deploy/setup-power.py --check
+```
+
+Syntaktická kontrola pravidla a lokální testy nenahrazují skutečné ověření tlačítek na Pi. [Dokumentace sudo](https://www.sudo.ws/docs/man/sudo.man/) vysvětluje režim `-l` pro výpis oprávnění bez vykonání cílového příkazu.
