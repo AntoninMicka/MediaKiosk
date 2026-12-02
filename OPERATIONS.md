@@ -300,7 +300,7 @@ Plymouth zobrazuje motiv od inicializace grafického výstupu v Linuxu. Nenahraz
 
 ## Napájení z lišty
 
-Tlačítko **⏻** nabídne ukončení MediaKiosk, restart a vypnutí počítače. Restart a vypnutí vyžadují potvrzení a používají `systemctl --no-ask-password`; bez oprávnění se zobrazí skutečná chyba. Ukončení kiosku není vypnutí počítače: v moOde profilu může pokračovat původní Chromium.
+Tlačítko **⏻** nabídne ukončení MediaKiosk, restart a vypnutí počítače. Restart a vypnutí vyžadují potvrzení a používají přímo neinteraktivní metody `Reboot(false)` / `PowerOff(false)` služby login1 přes systémový D-Bus; bez oprávnění se zobrazí skutečná chyba. Ukončení kiosku není vypnutí počítače: v moOde profilu může pokračovat původní Chromium.
 
 Pro relaci bez desktopové autorizace lze při vzdálené instalaci povolit omezené pravidlo:
 
@@ -339,3 +339,18 @@ Testovací prostředí prověřuje geometrii pro současné displeje 1920×1080 
 Při aktualizaci splashe instalátor zkontroluje efektivní `localdisplay.service`. Pokud spouští samostatný `/usr/bin/xinit` a nevyžaduje `getty@tty1.service`, přidá do zálohovaného cmdline `systemd.mask=getty@tty1.service` a `vt.global_cursor_default=0`. Tím při následujícím bootu vynechá přihlašovací prompt tty1 a skryje konzolový kurzor. SSH, serial konzole, ostatní tty i kernelové parametry konzole zůstávají zachované. Neprovádí `systemctl stop` ani restart aktuální grafické relace. Na desktopovém systému či při neověřeném startu X přes getty tento krok nepoužije.
 
 Použitý parametr maskuje pouze uvedenou službu po dobu daného bootu: [systemd-debug-generator](https://www.freedesktop.org/software/systemd/man/latest/systemd-debug-generator.html). Vrácení původního cmdline přes `boot-splash.py restore` změnu odstraní pro následující boot. Při ručním návratu pouze loginu odeber z cmdline právě `systemd.mask=getty@tty1.service`; nejprve porovnej zálohu. Fyzický přechod splash → kiosk je po aktualizaci stále potřeba ověřit na zařízení.
+
+
+### Ověření oprávnění a stavové texty při bootu
+
+`setup-power.py` nyní po instalaci pravidla dotáže `CanReboot` i `CanPowerOff`. Instalace se označí jako úspěšná pouze při odpovědi `yes` pro obě akce. Dotazy nic nevypínají ani nerestartují. GUI volá přímo tutéž službu login1 a nevyužívá alternativní cesty systemctl. Existující pravidlo se při další instalaci automaticky obnoví a ověří; pokud ještě nainstalované není, použij výslovně `--power-controls`.
+
+```sh
+./deploy/install.sh --remote tonda@192.168.100.102 --power-controls --reboot
+# Pouze kontrola existující autorizace na cíli (bez změny pravidla):
+/usr/bin/python3 ~/.local/lib/mediakiosk/deploy/setup-power.py --check
+```
+
+Jestliže instalátor skončí na ověření práv, nepoužije plánovaný reboot a vypíše skutečný důvod. Výpis kontroly je potřeba uchovat pro další diagnostiku; samotná existence pravidla nepotvrzuje jeho účinnost. Oprávnění musí patřit účtu, pod kterým skutečně běží kiosk.
+
+Uživatel upřesnil, že při bootu vidí spíše náběhové stavové texty služeb než login. Pro samostatný moOde xinit se proto do zálohovaného cmdline nově nastavuje `systemd.show_status=false`; potlačení getty samo tento výpis neřeší. Parametr nemění journal, SSH ani sériovou konzoli. Přímý výstup konkrétní služby na tty může vyžadovat další diagnostiku. [Dokumentace systemd ShowStatus](https://www.freedesktop.org/software/systemd/man/255/init.html).

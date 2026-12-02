@@ -158,6 +158,8 @@ status='normal';refresh_callback();assert.equal(opacity,1);
         original='root=PARTUUID=abc console=tty1 console=serial0,115200 systemd.mask=other.service\n'
         changed=boot.command_line(original,hide_console=True)
         self.assertIn('systemd.mask=getty@tty1.service',changed)
+        self.assertIn('systemd.show_status=false',changed)
+        self.assertNotIn('systemd.show_status=true',boot.command_line(original.strip()+' systemd.show_status=true',hide_console=True))
         self.assertIn('console=tty1',changed); self.assertIn('console=serial0,115200',changed)
         self.assertIn('systemd.mask=other.service',changed)
         self.assertNotIn('getty@tty2',changed)

@@ -20,11 +20,23 @@ polkit.addRule(function(action, subject) {
 '''
 
 
+def check_authorization():
+    for method in ('CanReboot','CanPowerOff'):
+        command=['busctl','--system','call','org.freedesktop.login1','/org/freedesktop/login1','org.freedesktop.login1',method]
+        result=subprocess.run(command,capture_output=True,text=True,timeout=10,check=True)
+        if result.stdout.strip() != 's "yes"':
+            raise ValueError(method+' nepovoleno pro tento účet: '+result.stdout.strip()+' '+result.stderr.strip())
+    print('Ověřeno přes login1: restart i vypnutí povoleny (žádná akce nebyla provedena).')
+
+
 def main():
-    parser=argparse.ArgumentParser(description=__doc__); parser.add_argument('--remove',action='store_true'); args=parser.parse_args()
+    parser=argparse.ArgumentParser(description=__doc__); parser.add_argument('--remove',action='store_true'); parser.add_argument('--check',action='store_true'); parser.add_argument('--refresh',action='store_true'); args=parser.parse_args()
     if os.getuid()==0:parser.error('Spusť jako běžný kiosk uživatel, bez sudo.')
     username=pwd.getpwuid(os.getuid()).pw_name
     target=f'/etc/polkit-1/rules.d/60-mediakiosk-power-{os.getuid()}.rules'
+    if args.check:
+        check_authorization(); return
+    if args.refresh and not Path(target).is_file():return
     if args.remove:
         subprocess.run(['sudo','rm','-f','--',target],check=True); return
     if not Path('/usr/share/polkit-1/actions/org.freedesktop.login1.policy').is_file():
@@ -33,7 +45,17 @@ def main():
         source=Path(d)/'power.rules'; source.write_text(rule(username))
         subprocess.run(['sudo','install','-d','-m','0755','/etc/polkit-1/rules.d'],check=True)
         subprocess.run(['sudo','install','-o','root','-g','root','-m','0644',str(source),target],check=True)
+    # Polkit reloads rule files asynchronously. Retry capability queries only,
+    # never the destructive power methods.
+    import time
+    for attempt in range(10):
+        try:check_authorization(); break
+        except (ValueError,subprocess.SubprocessError):
+            if attempt==9:raise
+            time.sleep(0.2)
     print('Restart/vypnutí povoleno pro účet '+username+'. Změna platí i pro ostatní procesy tohoto účtu.')
 
 
-if __name__=='__main__':main()
+if __name__=='__main__':
+    try:main()
+    except (OSError,ValueError,subprocess.SubprocessError) as exc:raise SystemExit('Oprávnění napájení: '+str(exc))

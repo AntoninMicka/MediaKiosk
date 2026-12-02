@@ -49,9 +49,8 @@ def main(argv=None):
         command = ('set -eu; work=$(mktemp -d); trap \'rm -rf -- "$work"\' EXIT HUP INT TERM; '
                    'tar -xzf - -C "$work"; /usr/bin/python3 "$work/deploy/installer.py" --skip-deps --defer-boot-refresh '+shlex.join([o for o in options if o != '--skip-deps']))
         subprocess.run(ssh+[command], input=data.getvalue(), check=True)
-        if args.power_controls:
-            helper = shlex.quote(args.prefix+'/lib/mediakiosk/deploy/setup-power.py') if args.prefix else '"$HOME/.local/lib/mediakiosk/deploy/setup-power.py"'
-            subprocess.run(ssh[:1]+['-t']+ssh[1:]+['/usr/bin/python3 '+helper], check=True)
+        helper = shlex.quote(args.prefix+'/lib/mediakiosk/deploy/setup-power.py') if args.prefix else '"$HOME/.local/lib/mediakiosk/deploy/setup-power.py"'
+        subprocess.run(ssh[:1]+['-t']+ssh[1:]+['/usr/bin/python3 '+helper+('' if args.power_controls else ' --refresh')], check=True)
         # Refresh existing boot theme even when an update omits --boot-splash.
         helper = shlex.quote(args.prefix+'/lib/mediakiosk/deploy/boot-splash.py') if args.prefix else '"$HOME/.local/lib/mediakiosk/deploy/boot-splash.py"'
         subprocess.run(ssh[:1]+['-t']+ssh[1:]+['/usr/bin/python3 '+helper+(' install' if args.boot_splash else ' refresh')], check=True)
@@ -74,8 +73,8 @@ def main(argv=None):
     subprocess.run(['/usr/bin/python3', str(ROOT/'deploy/manage.py'), 'install', *prefix], check=True)
     if args.autostart:
         subprocess.run(['/usr/bin/python3', str(ROOT/'deploy/manage.py'), 'enable-autostart', *prefix], check=True)
-    if args.power_controls:
-        subprocess.run(['/usr/bin/python3',str(ROOT/'deploy/setup-power.py')],check=True)
+    if not args.defer_boot_refresh:
+        subprocess.run(['/usr/bin/python3',str(ROOT/'deploy/setup-power.py'),*([] if args.power_controls else ['--refresh'])],check=True)
     if not args.defer_boot_refresh:
         subprocess.run(['/usr/bin/python3',str(ROOT/'deploy/boot-splash.py'),'install' if args.boot_splash else 'refresh'],check=True)
     if args.reboot:

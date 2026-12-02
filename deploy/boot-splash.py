@@ -66,7 +66,8 @@ def command_line(text,hide_console=False):
     for token in ('quiet','splash','plymouth.ignore-serial-consoles'):
         if token not in tokens:tokens.append(token)
     if hide_console:
-        for token in ('systemd.mask=getty@tty1.service','vt.global_cursor_default=0'):
+        tokens=[token for token in tokens if not token.startswith('systemd.show_status=')]
+        for token in ('systemd.mask=getty@tty1.service','vt.global_cursor_default=0','systemd.show_status=false'):
             if token not in tokens:tokens.append(token)
     return ' '.join(tokens)+'\n'
 

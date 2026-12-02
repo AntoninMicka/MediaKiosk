@@ -27,9 +27,9 @@ class InstallerTests(unittest.TestCase):
     def test_remote_archive_contains_installer_and_sources(self):
         with patch.object(installer.subprocess,'run') as run:
             installer.main(['--remote','user@host','--skip-deps','--prefix','/tmp/prefix with spaces'])
-        self.assertEqual(run.call_count,2)
+        self.assertEqual(run.call_count,3)
         call = run.call_args_list[0]
-        self.assertTrue(run.call_args_list[1].args[0][-1].endswith(' refresh'))
+        self.assertTrue(run.call_args_list[-1].args[0][-1].endswith(' refresh'))
         self.assertEqual(call.args[0][:4], ['ssh','-p','22','user@host'])
         self.assertIn("'/tmp/prefix with spaces'",call.args[0][-1])
         with tarfile.open(fileobj=io.BytesIO(call.kwargs['input']), mode='r:gz') as archive:
@@ -44,7 +44,7 @@ class InstallerTests(unittest.TestCase):
     def test_drm_package_and_remote_flag_are_forwarded(self):
         with patch.object(installer.subprocess,'run') as run:
             installer.main(['--remote','user@host','--with-drm'])
-        self.assertEqual(run.call_count,3)
+        self.assertEqual(run.call_count,4)
         self.assertIn('libwidevinecdm0',run.call_args_list[0].args[0][-1])
         self.assertIn('--with-drm',run.call_args_list[1].args[0][-1])
         self.assertIn('--skip-deps',run.call_args_list[1].args[0][-1])
@@ -63,7 +63,7 @@ class InstallerTests(unittest.TestCase):
         with patch.object(installer.os,'getuid',return_value=1000), patch.object(installer.subprocess,'run') as run:
             installer.main(['--skip-deps','--autostart','--reboot'])
         calls = [c.args[0] for c in run.call_args_list]
-        self.assertIn('enable-autostart',calls[-3])
+        self.assertIn('enable-autostart',calls[-4])
         self.assertEqual(calls[-2][-1],'refresh')
         self.assertEqual(calls[-1],['sudo','shutdown','-r','+1'])
 
@@ -71,11 +71,11 @@ class InstallerTests(unittest.TestCase):
         with patch.object(installer.subprocess,'run') as run:
             installer.main(['--remote','user@host','--port','2222','--skip-deps','--reboot'])
         calls = run.call_args_list
-        self.assertEqual(len(calls),3)
-        self.assertTrue(calls[1].args[0][-1].endswith(' refresh'))
+        self.assertEqual(len(calls),4)
+        self.assertTrue(calls[2].args[0][-1].endswith(' refresh'))
         self.assertNotIn('--reboot',calls[0].args[0][-1])
         self.assertIn('input',calls[0].kwargs)
-        self.assertEqual(calls[2].args[0],['ssh','-t','-p','2222','user@host','sudo shutdown -r +1'])
+        self.assertEqual(calls[3].args[0],['ssh','-t','-p','2222','user@host','sudo shutdown -r +1'])
 
     def test_failed_install_never_schedules_reboot(self):
         for options in (['--skip-deps','--reboot'],['--remote','user@host','--skip-deps','--reboot']):
@@ -88,11 +88,11 @@ class InstallerTests(unittest.TestCase):
         with patch.object(installer.subprocess,'run') as run:
             installer.main(['--remote','user@host','--boot-splash','--reboot','--skip-deps'])
         calls=run.call_args_list
-        self.assertEqual(len(calls),3)
+        self.assertEqual(len(calls),4)
         self.assertIn('input',calls[0].kwargs)
         self.assertNotIn('--boot-splash',calls[0].args[0][-1])
-        self.assertIn('boot-splash.py',calls[1].args[0][-1]); self.assertIn('-t',calls[1].args[0])
-        self.assertIn('shutdown',calls[2].args[0][-1])
+        self.assertIn('boot-splash.py',calls[2].args[0][-1]); self.assertIn('-t',calls[2].args[0])
+        self.assertIn('shutdown',calls[3].args[0][-1])
 
     def test_failed_boot_splash_blocks_reboot(self):
         def fail(argv,**kwargs):
