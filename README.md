@@ -195,7 +195,9 @@ ls -l /dev/uinput
 id
 ```
 
-Skript vytvoří skupinu `mediakiosk-input`, přidá aktuální účet a nainstaluje pravidlo pro **pouze** `/dev/uinput` s režimem `0660`. Načte modul `uinput`; nezapisuje automatické načítání modulu po restartu. Pokud zařízení po restartu chybí, načti `sudo modprobe uinput`. Členství dovoluje systémovou injekci vstupů všem procesům daného účtu, proto používej důvěryhodný kiosk účet. Nevytváří se přístup ke čtení ostatních vstupních zařízení. GUI běží bez root; bez evdev či oprávnění je ovladač vypnutý a ukazuje důvod. Po opravě závislostí/oprávnění kiosk restartuj.
+Přípravu lze nyní provést i vzdáleným instalátorem: `./deploy/install.sh --remote tonda@192.168.100.102 --input-controls --reboot`.
+
+Skript vytvoří skupinu `mediakiosk-input`, přidá aktuální účet a nainstaluje pravidlo pro **pouze** `/dev/uinput` s režimem `0660`. Načte modul `uinput` a zapíše jeho načítání při bootu do `/etc/modules-load.d/mediakiosk-uinput.conf`. Členství dovoluje systémovou injekci vstupů všem procesům daného účtu, proto používej důvěryhodný kiosk účet. Nevytváří se přístup ke čtení ostatních vstupních zařízení. GUI běží bez root; bez evdev či oprávnění je ovladač vypnutý a ukazuje důvod. Po opravě závislostí/oprávnění kiosk restartuj.
 
 - Multimédia emitují Play/Pause, Stop, Previous, Next, Rewind a FastForward jako Linux `KEY_*`. Neovládají master mixer; jeho pravý panel zůstává samostatný.
 - Klávesnice poskytuje fyzické kódy kláves, F1–F12, čísla, symboly, navigaci a přepínatelné modifikátory Ctrl/Alt/Shift/Super/AltGr. Běžné klávesy se při držení opakují. Caps používá běžnou systémovou přepínací klávesu.

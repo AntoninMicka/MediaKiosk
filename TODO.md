@@ -91,3 +91,11 @@ Integrace Android Auto/CarPlay, vlastní streamovací backendy, fork moOde/LIVI,
 
 - [x] Uživatel potvrdil opravené vycentrování boot splashe na obou displejích.
 - [ ] Ověřit potlačení krátkého probliknutí textového loginu tty1 při přechodu ze splashe do kiosku.
+
+
+## Poslední potvrzení uživatele
+
+- [x] Vypnutí a restart z GUI fungují.
+- [x] Dotyk při připojené TV funguje.
+- [x] Hlasitost funguje (bez rozšíření potvrzení na všechny kombinace rendererů).
+- [ ] Virtuální klávesnice: uživatel hlásí chybu „input device“, přesný výpis je potřeba doplnit. Fyzický dotyk tím není dotčen.

@@ -378,3 +378,16 @@ Uživatel i po potlačení stavových výpisů vidí text „boot stage final“
 Instalátor čte efektivní ExecStart služby plymouth-quit a přijme pouze standardní příkaz `plymouth quit`. Přidá vlastní `/etc/systemd/system/plymouth-quit.service.d/90-mediakiosk.conf`, zachová vendor pořadí služeb a obnoví konfiguraci přes daemon-reload. Nic nezdržuje pomocí sleep, nepřidává čekání na X a nemění startovací skripty moOde. Drop-in se zahrnuje do první zálohy i kontroly změn a při restore se vrací/odstraňuje. Při chybě aktualizace zůstane předchozí funkční drop-in. Existující nespravovaný soubor stejného jména se nepřepíše.
 
 Aktualizace stávající instalace opět stačí běžným příkazem s `--reboot`; už zapnutý splash se automaticky obnovuje. Fyzický přechod s pomalým startem X stále vyžaduje ověření. Pokud text přesto problikne, pošli výstup `boot-splash.py status`, který nyní obsahuje i logy plymouth-quit/localdisplay a efektivní definice obou služeb. Podle něj lze odlišit předčasný quit, přepnutí VT a přímý textový výstup konkrétní služby.
+
+
+## Virtuální klávesnice a chyba vstupního zařízení
+
+Funkční dotyk není potvrzením funkční virtuální klávesnice: ta potřebuje `/dev/uinput`, modul uinput a oprávnění účtu grafické služby. Přípravu lze spustit přímo z checkoutu i vzdáleně:
+
+```sh
+./deploy/install.sh --remote tonda@192.168.100.102 --input-controls --reboot
+```
+
+Volba spustí na cíli existující setup-input.sh v terminálu se sudo. Pravidlo udělí přístup pouze k `/dev/uinput` skupině mediakiosk-input, přidá instalující účet a nově uloží načítání modulu do `/etc/modules-load.d/mediakiosk-uinput.conf`. Po načtení modulu a udev pravidel čeká na dokončení udev a zkontroluje existenci znakového zařízení. Nepřidává účet do obecné skupiny input ani nepovoluje čtení všech event zařízení. Členství ve skupině se do již běžící služby nepřenese; potřebuje restart localdisplay.service nebo reboot.
+
+Uživatel potvrdil funkční restart/vypnutí z GUI, dotyk s připojenou TV a hlasitost. Přesná chyba klávesnice „input device“ zatím není známá. Pokud příprava nepomůže, pošli kompletní chybu a výstupy `ls -l /dev/uinput`, `id` a `journalctl -u localdisplay.service -b --no-pager -n 60`. Pro kontrolu skupin skutečného běžícího procesu je autoritou `/proc/PID/status`, nikoli pouze členství nového SSH shellu. Zkouška konkrétní klávesy při TV přehrávání zůstává fyzickou akceptací.

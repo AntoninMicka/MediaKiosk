@@ -108,3 +108,12 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(len(calls),3)
         self.assertIn('input',calls[0].kwargs)
         self.assertIn('setup-power.py',calls[1].args[0][-1]); self.assertIn('-t',calls[1].args[0])
+
+    def test_remote_input_setup_is_explicit_and_runs_on_terminal(self):
+        with patch.object(installer.subprocess,'run') as run:
+            installer.main(['--remote','user@host','--input-controls','--skip-deps'])
+        calls=run.call_args_list
+        self.assertIn('input',calls[0].kwargs)
+        self.assertIn('setup-input.sh',calls[1].args[0][-1])
+        self.assertIn('-t',calls[1].args[0]); self.assertTrue(calls[1].args[0][-1].startswith('/bin/sh '))
+        self.assertNotIn('--input-controls',calls[0].args[0][-1])
