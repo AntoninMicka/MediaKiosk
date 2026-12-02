@@ -97,3 +97,11 @@ class InstallerTests(unittest.TestCase):
         with patch.object(installer.os,'getuid',return_value=1000),patch.object(installer.subprocess,'run',side_effect=fail) as run:
             with self.assertRaises(subprocess.CalledProcessError):installer.main(['--skip-deps','--boot-splash','--reboot'])
         self.assertFalse(any('shutdown' in str(c.args[0]) for c in run.call_args_list))
+
+    def test_remote_power_setup_uses_terminal_after_install(self):
+        with patch.object(installer.subprocess,'run') as run:
+            installer.main(['--remote','user@host','--power-controls','--skip-deps'])
+        calls=run.call_args_list
+        self.assertEqual(len(calls),2)
+        self.assertIn('input',calls[0].kwargs)
+        self.assertIn('setup-power.py',calls[1].args[0][-1]); self.assertIn('-t',calls[1].args[0])

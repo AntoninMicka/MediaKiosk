@@ -72,6 +72,7 @@ class MainWindow(QMainWindow):
         self.bar=QWidget(); self.bar_layout=QHBoxLayout(self.bar); self.bar_layout.setContentsMargins(0,0,0,0); self.bar_layout.setSpacing(4); scroll.setWidget(self.bar); bl.addWidget(scroll,1)
         tv_remote=QPushButton('Ovladač TV'); tv_remote.clicked.connect(self.tv_remote); bl.addWidget(tv_remote)
         settings=QPushButton('⚙ Nastavení'); settings.setFixedWidth(112); settings.clicked.connect(self.settings); bl.addWidget(settings)
+        power=QPushButton('⏻'); power.setToolTip('Napájení'); power.setFixedWidth(48); power.clicked.connect(self.power_menu); bl.addWidget(power)
         grid.addWidget(bottom,1,0)
         self.switch=QPushButton('TV →'); self.switch.setFixedSize(80,64); self.switch.clicked.connect(self.toggle_display); grid.addWidget(self.switch,1,1)
         self.buttons={}
@@ -321,6 +322,9 @@ class MainWindow(QMainWindow):
             self.fallback_local(reason or 'Změnila se identita TV.'); return
         if screen.geometry().intersects(self.screen().geometry()):
             self.fallback_local('Výstupy se překrývají; použij rozšířenou plochu.')
+    def power_menu(self):
+        from .power import PowerDialog
+        self.remote.reset(); PowerDialog(self).exec()
     def tv_remote(self):
         from .tv_remote import TvRemoteDialog
         self.remote.reset(); self.cec_timer.stop(); self.cec_context=None

@@ -42,7 +42,7 @@ def boot_files(root=Path('/')):
 def command_line(text):
     lines=text.strip().splitlines()
     if len(lines)!=1 or not lines[0].strip():raise ValueError('cmdline.txt musí obsahovat jeden neprázdný řádek.')
-    tokens=lines[0].split()
+    tokens=[token for token in lines[0].split() if token not in ('nosplash','plymouth.enable=0')]
     for token in ('quiet','splash','plymouth.ignore-serial-consoles'):
         if token not in tokens:tokens.append(token)
     return ' '.join(tokens)+'\n'
@@ -54,6 +54,7 @@ def theme_config(text):
     config.read_string(text)
     if not config.has_section('Daemon'):config.add_section('Daemon')
     config.set('Daemon','Theme','mediakiosk')
+    config.set('Daemon','ShowDelay','0')
     import io
     output=io.StringIO(); config.write(output)
     return output.getvalue()
@@ -92,6 +93,30 @@ def rebuild():
     subprocess.run(['update-initramfs','-u','-k','all'],check=True)
 
 
+def theme_selector():
+    try:
+        result=subprocess.run(['update-alternatives','--query','default.plymouth'],capture_output=True,text=True,check=True)
+    except (OSError,subprocess.SubprocessError):return None
+    fields=dict(line.split(': ',1) for line in result.stdout.splitlines() if ': ' in line)
+    if not fields.get('Value') or not fields.get('Link'):return None
+    return {'value':fields['Value'],'link':fields['Link'],'status':fields.get('Status','manual')}
+
+
+def select_theme(selector):
+    if not selector:return
+    path=str(THEME/'mediakiosk.plymouth')
+    subprocess.run(['update-alternatives','--install',selector['link'],'default.plymouth',path,'100'],check=True)
+    subprocess.run(['update-alternatives','--set','default.plymouth',path],check=True)
+
+
+def restore_selector(selector):
+    if not selector:return
+    subprocess.run(['update-alternatives','--remove','default.plymouth',str(THEME/'mediakiosk.plymouth')],check=False)
+    if selector['status']=='auto':
+        subprocess.run(['update-alternatives','--auto','default.plymouth'],check=True)
+    else:subprocess.run(['update-alternatives','--set','default.plymouth',selector['value']],check=True)
+
+
 def install(image):
     cmdline=boot_files()
     stock=STOCK
@@ -99,20 +124,24 @@ def install(image):
     new_config=theme_config(CONFIG.read_text() if CONFIG.exists() else '')
     new_cmdline=command_line(cmdline.read_text())
     if not shutil.which('update-initramfs'):raise ValueError('Chybí initramfs-tools.')
+    previous=None
     if STATE.is_dir() and THEME.is_dir() and (STATE/'backup.json').is_file():
         previous=json.loads((STATE/'backup.json').read_text())
         if previous.get('installed') and all(Path(name).is_file() and hashlib.sha256(Path(name).read_bytes()).hexdigest()==digest for name,digest in previous['installed'].items()):
-            print('Boot splash už je zapnut; původní záloha zůstává zachována.')
-            return
-    if STATE.exists() or THEME.exists():
+            print('Obnovuji instalaci boot splashe a initramfs; původní záloha zůstává zachována.')
+        else:raise ValueError('Boot nastavení se změnilo mimo instalátor; porovnej zálohu '+str(STATE))
+    if previous is None and (STATE.exists() or THEME.exists()):
         raise ValueError('Boot splash již existuje. Před novou instalací spusť restore; původní záloha nebude přepsána.')
     # Everything is checked and the picture rendered before the first system write.
     if not image.is_file() or image.read_bytes()[:8]!=b'\x89PNG\r\n\x1a\n':raise ValueError('Chybí PNG obrázek.')
     originals={str(path):path.read_text() if path.exists() else None for path in (cmdline,CONFIG)}
-    STATE.mkdir(parents=True,mode=0o700)
-    manifest={'originals':originals,'installed':{}}
+    STATE.mkdir(parents=True,mode=0o700,exist_ok=True)
+    if previous:originals=previous['originals']
+    selector=previous.get('selector') if previous and 'selector' in previous else theme_selector()
+    manifest={'originals':originals,'installed':{},'selector':selector}
     (STATE/'backup.json').write_text(json.dumps(manifest))
     try:
+        if THEME.exists():shutil.rmtree(THEME)
         shutil.copytree(stock,THEME)
         (THEME/'script.plymouth').unlink()
         (THEME/'mediakiosk.script').write_text(script)
@@ -120,6 +149,7 @@ def install(image):
         shutil.copyfile(image,THEME/'splash.png')
         CONFIG.parent.mkdir(parents=True,exist_ok=True)
         CONFIG.write_text(new_config); cmdline.write_text(new_cmdline)
+        select_theme(selector)
         for path in (cmdline,CONFIG):manifest['installed'][str(path)]=hashlib.sha256(path.read_bytes()).hexdigest()
         (STATE/'backup.json').write_text(json.dumps(manifest))
         rebuild()
@@ -130,6 +160,7 @@ def install(image):
             if 'mediakiosk/mediakiosk.plymouth' not in listing:
                 raise ValueError('Distribuční hook nepřenesl nové téma do '+str(image_path)+'. Boot nastavení se vrací.')
     except Exception:
+        restore_selector(selector)
         for path,content in originals.items():
             target=Path(path)
             if content is None:target.unlink(missing_ok=True)
@@ -152,6 +183,7 @@ def restore():
         matches = not path.exists() if digest is None else path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest()==digest
         if not matches:
             raise ValueError('Soubor se od instalace změnil: '+filename+'. Porovnej jej ručně se zálohou '+str(STATE))
+    restore_selector(manifest.get('selector'))
     for filename,content in manifest['originals'].items():
         path=Path(filename)
         if content is None:path.unlink(missing_ok=True)
@@ -166,9 +198,20 @@ def restore():
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action',choices=['install','restore'])
+    parser.add_argument('action',choices=['install','restore','status'])
     parser.add_argument('--image',type=Path,help=argparse.SUPPRESS)
     args=parser.parse_args()
+    if args.action=='status':
+        for name in ('/proc/cmdline','/etc/plymouth/plymouthd.conf'):
+            print('\n'+name+':')
+            try:print(Path(name).read_text())
+            except OSError as exc:print(exc)
+        print('Distribuční výběr tématu:',theme_selector())
+        for command in (['systemctl','status','plymouth-start.service','--no-pager'],
+                        ['journalctl','-b','-u','plymouth-start.service','--no-pager','-n','40']):
+            print('\n'+' '.join(command),flush=True)
+            subprocess.run(command,check=False)
+        return
     if os.getuid()!=0:
         if args.action=='restore':subprocess.run(['sudo','/usr/bin/python3',str(Path(__file__).resolve()),'restore'],check=True)
         else:

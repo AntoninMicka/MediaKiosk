@@ -31,8 +31,8 @@ class BootSplashTests(unittest.TestCase):
             with self.assertRaises(ValueError):boot.boot_files(root)
 
     def test_theme_selection_preserves_other_settings(self):
-        value=boot.theme_config('[Daemon]\nTheme=old\nShowDelay=4\n')
-        self.assertIn('Theme = mediakiosk',value); self.assertIn('ShowDelay = 4',value)
+        value=boot.theme_config('[Daemon]\nTheme=old\nShowDelay=4\nDeviceTimeout=8\n')
+        self.assertIn('Theme = mediakiosk',value); self.assertIn('ShowDelay = 0',value); self.assertIn('DeviceTimeout = 8',value)
 
     def test_theme_keeps_password_prompts_and_uses_shared_picture(self):
         source='logo.image = Image("special://logo");\nlogo.sprite = Sprite(logo.image);\nPlymouth.SetDisplayPasswordFunction(password);'
@@ -81,3 +81,13 @@ class BootSplashTests(unittest.TestCase):
                         boot.install(picture)  # idempotent, keeps first backup
                         boot.restore()
                         self.assertEqual(cmdline.read_text(),original); self.assertFalse(config.exists())
+
+    def test_alternatives_selector_is_selected_and_restored(self):
+        import subprocess
+        result=subprocess.CompletedProcess([],0,'Name: default.plymouth\nLink: /usr/share/plymouth/themes/default.plymouth\nStatus: manual\nValue: /themes/original.plymouth\n')
+        with patch.object(boot.subprocess,'run',return_value=result) as run:
+            selector=boot.theme_selector(); boot.select_theme(selector); boot.restore_selector(selector)
+        commands=[c.args[0] for c in run.call_args_list]
+        self.assertIn('--install',commands[1]); self.assertIn('--set',commands[2])
+        self.assertEqual(commands[-1][-1],'/themes/original.plymouth')
+        self.assertIn('ShowDelay = 0',boot.theme_config(''))

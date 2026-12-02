@@ -287,7 +287,7 @@ Podporovaný cíl má `/boot/firmware/cmdline.txt` (nebo starší `/boot/cmdline
 
 Do jednořádkového cmdline přidá `quiet splash plymouth.ignore-serial-consoles`. Zachovává root zařízení, serial konzoli i ostatní parametry. Téma se uloží do `/usr/share/plymouth/themes/mediakiosk`, výběr do `/etc/plymouth/plymouthd.conf`. Vychází z instalovaného distro tématu `script`, včetně obsluhy hesel, zpráv a klávesnice. Neznámou podobu skriptu odmítne. Provede `update-initramfs -u -k all` a pomocí `lsinitramfs` ověří přítomnost tématu ve firmware obrazech. Pokud distribuční hook téma do boot oddílu nepřenese, změny souborů vrátí a znovu sestaví původní initramfs. Pokud selže i tato obnova, vypíše důvod a instalátor neprovede požadovaný reboot.
 
-První záloha zůstává v `/var/lib/mediakiosk/boot-splash/backup.json`. Opakované zapnutí s nezměněným nastavením ji nepřepisuje. Pro návrat spusť jako běžný uživatel:
+První záloha zůstává v `/var/lib/mediakiosk/boot-splash/backup.json`. Opakované zapnutí s nezměněným nastavením ji nepřepisuje, ale obnoví téma a znovu sestaví initramfs. Pokud distribuce používá `update-alternatives default.plymouth`, nastaví se i tato volba a při obnově se vrátí původní režim a téma. `ShowDelay=0` odstraní prodlevu zobrazení; konfliktní `nosplash` a `plymouth.enable=0` se při explicitním zapnutí odstraní. Pro návrat spusť jako běžný uživatel:
 
 ```sh
 /usr/bin/python3 ~/.local/lib/mediakiosk/deploy/boot-splash.py restore
@@ -296,3 +296,28 @@ První záloha zůstává v `/var/lib/mediakiosk/boot-splash/backup.json`. Opako
 Obnova vyžádá sudo, vrátí původní cmdline a Plymouth konfiguraci, znovu sestaví initramfs a odstraní vlastní téma. Jestliže byly chráněné soubory mezitím změněny jinak, automatická obnova odmítne přepsání; porovnej je se zálohou. Po selhání sestavení initramfs záloha zůstává a obnovu lze opakovat. Odinstalování samotné uživatelské aplikace systémový splash neodstraní; nejprve proveď tuto obnovu.
 
 Plymouth zobrazuje motiv od inicializace grafického výstupu v Linuxu. Nenahrazuje nejčasnější obraz firmware/bootloaderu a neslibuje překrytí všech servisních chyb. Při prvním fyzickém ověření zkontroluj boot na malém displeji s TV i bez TV, případné výzvy a následný přechod do kiosku. Zdroj požadavků na boot parametry a initramfs: [dokumentace Raspberry Pi](https://www.raspberrypi.com/documentation/computers/configuration.html).
+
+
+## Napájení z lišty
+
+Tlačítko **⏻** nabídne ukončení MediaKiosk, restart a vypnutí počítače. Restart a vypnutí vyžadují potvrzení a používají `systemctl --no-ask-password`; bez oprávnění se zobrazí skutečná chyba. Ukončení kiosku není vypnutí počítače: v moOde profilu může pokračovat původní Chromium.
+
+Pro relaci bez desktopové autorizace lze při vzdálené instalaci povolit omezené pravidlo:
+
+```sh
+./deploy/install.sh --remote tonda@raspberrypi.local --boot-splash --power-controls --reboot
+```
+
+Volba `--power-controls` doplní polkitd a pomocí sudo nainstaluje pravidlo pro právě instalující účet. Povolí pouze login1 restart/vypnutí včetně variant pro více relací, bez ignorování inhibitorů. Oprávnění platí pro všechny procesy tohoto účtu, nikoli jen GUI. GUI neběží jako root. Pravidlo lze na cíli odebrat:
+
+```sh
+/usr/bin/python3 ~/.local/lib/mediakiosk/deploy/setup-power.py --remove
+```
+
+Pokud splash stále není vidět, po restartu na cíli spusť a pošli kompletní výstup:
+
+```sh
+/usr/bin/python3 ~/.local/lib/mediakiosk/deploy/boot-splash.py status
+```
+
+Výpis ukáže skutečné `/proc/cmdline`, nastavení Plymouth, distribuční volbu tématu a stav/journal služby pro aktuální boot. Čtení journalu může být omezené oprávněními; pak lze stejný příkaz spustit přes sudo. Bez tohoto výpisu není potvrzená příčina neviditelného splashe na konkrétním moOde.

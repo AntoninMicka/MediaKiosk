@@ -15,6 +15,7 @@ PACKAGES = ['python3', 'python3-pyside6.qtwidgets', 'python3-pyside6.qtwebengine
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--power-controls', action='store_true', help='Povolit restart/vypnutí z GUI pro kiosk účet pomocí polkit')
     parser.add_argument('--boot-splash', action='store_true', help='Zapnout systémový Plymouth splash na Raspberry Pi s initramfs')
     parser.add_argument('--reboot', action='store_true', help='Po úspěšné instalaci naplánovat restart cíle za 1 minutu (sudo)')
     parser.add_argument('--with-drm', action='store_true', help='Doplnit systémový Widevine (libwidevinecdm0 z repozitáře cíle)')
@@ -27,6 +28,7 @@ def main(argv=None):
     if args.prefix and not Path(args.prefix).is_absolute(): parser.error('--prefix musí být absolutní cesta na cíli')
     if not 1 <= args.port <= 65535: parser.error('Neplatný SSH port')
     packages = PACKAGES + (['libwidevinecdm0'] if args.with_drm else [])
+    if args.power_controls: packages += ['polkitd']
     if args.boot_splash: packages += ['plymouth','plymouth-themes','initramfs-tools']
     options = []
     if args.with_drm: options += ['--with-drm']
@@ -46,6 +48,9 @@ def main(argv=None):
         command = ('set -eu; work=$(mktemp -d); trap \'rm -rf -- "$work"\' EXIT HUP INT TERM; '
                    'tar -xzf - -C "$work"; /usr/bin/python3 "$work/deploy/installer.py" --skip-deps '+shlex.join([o for o in options if o != '--skip-deps']))
         subprocess.run(ssh+[command], input=data.getvalue(), check=True)
+        if args.power_controls:
+            helper = shlex.quote(args.prefix+'/lib/mediakiosk/deploy/setup-power.py') if args.prefix else '"$HOME/.local/lib/mediakiosk/deploy/setup-power.py"'
+            subprocess.run(ssh[:1]+['-t']+ssh[1:]+['/usr/bin/python3 '+helper], check=True)
         if args.boot_splash:
             helper = shlex.quote(args.prefix+'/lib/mediakiosk/deploy/boot-splash.py') if args.prefix else '"$HOME/.local/lib/mediakiosk/deploy/boot-splash.py"'
             subprocess.run(ssh[:1]+['-t']+ssh[1:]+['/usr/bin/python3 '+helper+' install'], check=True)
@@ -68,6 +73,8 @@ def main(argv=None):
     subprocess.run(['/usr/bin/python3', str(ROOT/'deploy/manage.py'), 'install', *prefix], check=True)
     if args.autostart:
         subprocess.run(['/usr/bin/python3', str(ROOT/'deploy/manage.py'), 'enable-autostart', *prefix], check=True)
+    if args.power_controls:
+        subprocess.run(['/usr/bin/python3',str(ROOT/'deploy/setup-power.py')],check=True)
     if args.boot_splash:
         subprocess.run(['/usr/bin/python3',str(ROOT/'deploy/boot-splash.py'),'install'],check=True)
     if args.reboot:
