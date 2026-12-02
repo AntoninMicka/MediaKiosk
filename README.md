@@ -85,6 +85,12 @@ Na moOde nezabíjej původní Chromium samostatně: jeho ukončení může zavř
 - Pokud TV zmizí, compositor odmítne umístění nebo uživatel odstraní všechny dostupné aplikace v nastavení, je bezpečný návrat na lokální obrazovku povolenou výjimkou. Změna nastavení, která zakáže externí výstup právě používané aplikaci, také vyvolá návrat.
 - Při přesunu na TV se na malém displeji zobrazí záložky Multimédia / Klávesnice / Touchpad. Přípravu virtuálního vstupu a omezení viz níže.
 
+## Dálkový ovladač TV
+
+V dolní liště otevři **Ovladač TV**. Nabízí probuzení s ověřením stavu, uspání, HDMI kiosku, volbu HDMI 1–4 nebo vlastní CEC adresy, nabídku vstupů, šipky, OK, menu a hlasitost TV. Funguje i bez `/dev/uinput`. Vyber adaptér patřící TV v Nastavení → TV / CEC. Přímé přepínání vstupů závisí na podpoře TV; viz [podrobný postup](OPERATIONS.md#samostatný-ovladač-tv).
+
+Uživatel 2. 12. 2026 potvrdil funkční zvuk, HBO a ovládání/uspání TV. Nové probouzení a přepínání vstupů čekají na ověření na zařízení.
+
 ## Nastavení zvuku (důležité)
 
 Před prvním experimentem ztlum externí zesilovač. Zjisti kartu a mixer:

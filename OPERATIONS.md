@@ -181,7 +181,7 @@ Nastavení → TV / CEC:
 4. „Zjistit TV“ požádá TV na logické adrese 0 o stav napájení, výrobce, CEC verzi a OSD jméno. Odpověď nebo konkrétní chyba se zobrazí v dialogu.
 5. „Zapnout TV“ odešle Image View On, „Standby TV“ odešle Standby. Obě akce jsou pouze ruční, mají časový limit 8 sekund a samy nepřesunou obsah kiosku.
 
-Neposílá se Active Source ani routing/source selection. **TV přesto může sama při Image View On změnit zdroj podle vlastního nastavení.** Před použitím to ověř na konkrétním Philips modelu. Označení „FullHD plazma“ nestačí k potvrzení přítomnosti CEC/EasyLink, podpory buzení nebo zachování HDMI ve standby. Chybějící `/dev/cecN` může znamenat nepodporovaný adaptér či ovladač; bez hardwaru se nesnažíme přidávat oprávnění naslepo. `cec-ctl` musí mít přístup k vybranému zařízení podle oprávnění distribuce, GUI nesmí běžet jako root.
+Samostatná stránka **Ovladač TV** nyní nabízí ruční Active Source pro skutečnou adresu kiosku a požadavek Set Stream Path pro zvolený HDMI zdroj. Tyto příkazy se neposílají při startu ani automatickém přepínání aplikací. **TV přesto může sama při Image View On změnit zdroj podle vlastního nastavení.** Před použitím to ověř na konkrétním Philips modelu. Označení „FullHD plazma“ nestačí k potvrzení přítomnosti CEC/EasyLink, podpory buzení nebo zachování HDMI ve standby. Chybějící `/dev/cecN` může znamenat nepodporovaný adaptér či ovladač; bez hardwaru se nesnažíme přidávat oprávnění naslepo. `cec-ctl` musí mít přístup k vybranému zařízení podle oprávnění distribuce, GUI nesmí běžet jako root.
 
 Volba „Hlídání standby“ je standardně vypnutá. Zapni ji pouze po ověření, že zvolený CEC adaptér skutečně ovládá **vybraný TV výstup**. Při TV režimu se pak jednou za 10 s čte stav napájení. Potvrzené standby vyvolá lokální návrat, neodpovídající/neurčitý stav ne. Neodesílají se automatické povely napájení ani přípravy adaptéru. Opožděná odpověď z předchozí relace výstupu je ignorována.
 
@@ -253,3 +253,19 @@ Před importem Qt WebEngine se vyhledávají soubory balíčku pomocí `dpkg-que
 V horní liště webové aplikace otevři **DRM**. Lokální test nepřistupuje k licenci ani k účtu služby: zobrazí podporu H.264/AAC a požádá EME o Widevine s těmito kodeky, poté zkusí vytvořit CDM. `NotSupportedError` může znamenat chybějící či nekompatibilní CDM nebo chybějící kodeky. Samotné doplnění knihovny kodeky do Qt nepřidá.
 
 Pro akceptaci přehraj chráněný titul v požadované službě na skutečném Raspberry Pi a TV a ověř zvuk, přihlášení a případná omezení výstupu/HDCP. Dostupnost licence a podpora konkrétní služby nejsou výsledkem testu EME potvrzené. Pokud služba tento prohlížeč odmítá, použij podporovaný externí Chromium/Chrome se samostatným profilem podle README. Přepnutí na TV zůstává ruční.
+
+
+## Samostatný ovladač TV
+
+Tlačítko **Ovladač TV** v dolní liště otevře samostatnou dotykovou stránku, dostupnou i při uspané TV a bez virtuálního vstupu `/dev/uinput`. Používá CEC adaptér z Nastavení → TV / CEC; případně jej lze pro aktuální ovládání zvolit přímo na stránce. Trvalou volbu ulož v Nastavení. Hlasitost na této stránce ovládá TV, zatímco pravý MASTER panel stále ovládá ALSA.
+
+- **Probudit TV** nastaví adaptér jako Playback a pošle Image View On, Text View On a jednoznačné tlačítko Power On Function (včetně uvolnění). Nepoužívá přepínač Power Toggle a nevybírá vstup. Po 4 sekundách požádá o stav TV. Pouze odpověď On se zobrazí jako potvrzené probuzení; standby, timeout a chybějící odpověď jsou rozlišeny ve výpisu. Velmi pomalá TV může vyžadovat pozdější ruční „Zjistit stav“.
+- **HDMI kiosku** nejprve přečte skutečnou Physical Address vybraného adaptéru a pak ji oznámí jako Active Source. Neoznamuje cizí HDMI port jako vlastní. Neznámá či neplatná adresa odeslání zablokuje.
+- **Přepnout HDMI** odešle Set Stream Path. Výchozí HDMI 1–4 odpovídají obvyklým adresám 1.0.0.0 až 4.0.0.0; při zapojení přes receiver/switch lze ve stejném poli zadat skutečnou adresu, například 2.1.0.0. Podpora takového požadavku od přehrávacího zařízení se liší podle TV. Odeslání není potvrzením přepnutí.
+- **Nabídka vstupů TV**, šipky a OK poskytují alternativu k přímé volbě. Menu, Zpět, TV hlasitost a Mute fungují podle podpory televizoru. Každý stisk posílá také uvolnění klávesy.
+
+Při otevření ovladače je pozastaveno automatické hlídání standby, aby při ručním probouzení nevynucovalo návrat obsahu. CEC ovladač sám nikdy nepřesouvá obsah mezi monitory. Přípravu Playback používej pouze na adaptéru vyhrazeném kiosku.
+
+Pokud TV stále nejde probudit, zkontroluj v jejím menu povolení HDMI-CEC/EasyLink a případné probouzení přes HDMI. Model „Philips FullHD plazma“ bez přesného označení neumožňuje potvrdit konkrétní nastavení. Pokud TV ve standby odpojí CEC/HDMI nebo adaptér ztratí platnou Physical Address, samotný nový povel to nemusí vyřešit. Pro další diagnostiku zkopíruj výpis po probuzení a po „Diagnostika adaptéru“ a uveď model TV.
+
+Příkazy vycházejí z [v4l-utils cec-ctl](https://manpages.debian.org/testing/v4l-utils/cec-ctl.1.en.html) a [Linux CEC zpráv](https://github.com/torvalds/linux/blob/master/include/uapi/linux/cec-funcs.h). Automatické testy ověřují sestavení příkazů a posloupnost probuzení → ověření na pomocném procesu; nenahrazují fyzické probuzení ani přepnutí vstupu.

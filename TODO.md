@@ -2,10 +2,9 @@
 
 ## Otevřené závady z ověření na cílovém moOde
 
-- [ ] **DRM ve webových aplikacích – fyzická akceptace otevřena.** Doplněno načítání systémového Widevine, volba cesty v Nastavení → DRM, instalátor `--with-drm` pro místní/SSH instalaci a test EME + H.264/AAC v prohlížeči. Zjistit konkrétní služby a použitý prohlížeč/backend, ověřit podporu DRM v cílové instalaci a zajistit funkční cestu přes podporovaný prohlížeč bez obcházení ochrany. Přijmout až po skutečném přehrání chráněného obsahu.
-- [ ] **Audio z webových aplikací nefunguje** (hlášeno uživatelem). Zjistit zvukový backend a výstup prohlížeče, dostupnost zařízení při souběhu s moOde a vztah k vybranému ALSA master mixeru. Přijmout až po slyšitelném přehrávání a ověření hlasitosti/mute na cílovém výstupu. Příčina zatím není potvrzená.
-
-Obě závady jsou zatím odložené do TODO; webové přehrávání nelze považovat za prakticky akceptované.
+- [x] **HBO a webový zvuk:** uživatel 2. 12. 2026 potvrdil funkční zvuk i HBO na cílovém zařízení. Tím není potvrzena kompatibilita všech DRM služeb ani regulace všech rendererů moOde.
+- [x] **Ovládání TV:** uživatel 2. 12. 2026 potvrdil funkční ovládání a uspání.
+- [ ] **Probuzení TV a přepínání vstupů:** původní Image View On TV neprobudil. Doplněn kombinovaný povel zapnutí a ověření power status, samostatný Ovladač TV, HDMI kiosku, volba HDMI adresy a nabídka vstupů. Skutečné probuzení a volbu vstupů je třeba ověřit na Philips TV.
 
 ## Zásady projektu (neměnit)
 
