@@ -65,22 +65,28 @@ class BootSplashTests(unittest.TestCase):
             with self.subTest(fails=fails),tempfile.TemporaryDirectory() as d:
                 base=Path(d); state=base/'state'; theme=base/'theme'; config=base/'plymouth.conf'; stock=base/'stock'; stock.mkdir()
                 firmware=base/'boot'; firmware.mkdir()
+                (firmware/'config.txt').write_text('# managed by moOde\n[all]\narm_64bit=1\ndisable_splash=1\n')
+                (firmware/'kernel_2712.img').write_bytes(b'kernel')
+                original_firmware=(firmware/'config.txt').read_text()
                 cmdline=firmware/'cmdline.txt'; cmdline.write_text('root=PARTUUID=abc console=tty1\n')
                 original=cmdline.read_text(); (firmware/'initramfs_2712').write_bytes(b'old image')
                 (stock/'script.plymouth').write_text('stock')
                 (stock/'script.script').write_text('logo.image = Image("special://logo");\nlogo.sprite = Sprite(logo.image);\nPlymouth.SetDisplayPasswordFunction(password);')
                 picture=base/'splash.png'; picture.write_bytes(b'\x89PNG\r\n\x1a\n')
-                with patch.object(boot,'STATE',state),patch.object(boot,'THEME',theme),patch.object(boot,'CONFIG',config),patch.object(boot,'STOCK',stock),patch.object(boot,'boot_files',return_value=cmdline),patch.object(boot.shutil,'which',return_value='/usr/sbin/update-initramfs'),patch.object(boot,'rebuild',side_effect=[OSError('failure'),None] if fails else None),patch.object(boot.subprocess,'run',return_value=subprocess.CompletedProcess([],0,'usr/share/plymouth/themes/mediakiosk/mediakiosk.plymouth\n')):
+                with patch.object(boot,'STATE',state),patch.object(boot,'THEME',theme),patch.object(boot,'CONFIG',config),patch.object(boot,'STOCK',stock),patch.object(boot,'boot_files',return_value=cmdline),patch.object(boot.shutil,'which',return_value='/usr/sbin/update-initramfs'),patch.object(boot,'rebuild',side_effect=[OSError('failure'),None] if fails else None),patch.object(boot.subprocess,'run',return_value=subprocess.CompletedProcess([],0,'usr/share/plymouth/themes/mediakiosk/mediakiosk.plymouth\nusr/lib/modules/6.18.50+rpt-rpi-2712/kernel\n')):
                     if fails:
                         with self.assertRaises(OSError):boot.install(picture)
                         self.assertEqual(cmdline.read_text(),original)
+                        self.assertEqual((firmware/'config.txt').read_text(),original_firmware)
                         self.assertFalse(config.exists()); self.assertFalse(state.exists()); self.assertFalse(theme.exists())
                     else:
                         boot.install(picture)
                         self.assertIn('splash',cmdline.read_text()); self.assertTrue(state.exists())
+                        self.assertIn('auto_initramfs=1',(firmware/'config.txt').read_text())
                         boot.install(picture)  # idempotent, keeps first backup
                         boot.restore()
                         self.assertEqual(cmdline.read_text(),original); self.assertFalse(config.exists())
+                        self.assertEqual((firmware/'config.txt').read_text(),original_firmware)
 
     def test_alternatives_selector_is_selected_and_restored(self):
         import subprocess
@@ -91,3 +97,21 @@ class BootSplashTests(unittest.TestCase):
         self.assertIn('--install',commands[1]); self.assertIn('--set',commands[2])
         self.assertEqual(commands[-1][-1],'/themes/original.plymouth')
         self.assertIn('ShowDelay = 0',boot.theme_config(''))
+
+    def test_moode_can_enable_existing_paired_firmware_images(self):
+        with tempfile.TemporaryDirectory() as d:
+            bootdir=Path(d)
+            for name in ('kernel8.img','kernel_2712.img','initramfs8','initramfs_2712'):
+                (bootdir/name).write_bytes(b'file')
+            original='# moOde\n[pi4]\nhdmi_force_hotplug:0=1\n[all]\narm_64bit=1\ndisable_splash=1\n'
+            result=boot.firmware_config(original,bootdir)
+            self.assertTrue(result.startswith(original))
+            self.assertTrue(result.endswith('[all]\nauto_initramfs=1\n'))
+            self.assertEqual(boot.firmware_config(result,bootdir),result)
+            (bootdir/'initramfs8').unlink()
+            with self.assertRaises(ValueError):boot.firmware_config(original,bootdir)
+
+    def test_custom_loader_is_not_overridden(self):
+        for custom in ('include usercfg.txt','kernel=custom.img','initramfs custom.gz followkernel','os_prefix=other/'):
+            with self.subTest(custom=custom),self.assertRaises(ValueError):
+                boot.firmware_config('[all]\narm_64bit=1\n'+custom+'\n',Path('/nonexistent'))

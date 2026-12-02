@@ -16,11 +16,9 @@
 ## Etapa 1 – dodaná implementace, praktická akceptace ještě otevřena
 
 Implementováno v kódu:
-- [x] Python / PySide6, hlavní Qt Widgets UI, 1024 × 600.
-- [x] Embedded browser, navigace, katalog a vlastní URL, pořadí/aktivace/odstranění aplikací.
+- [x] Python / PySide6, hlavní Qt Widgets UI,  [x] Embedded browser, navigace, katalog a vlastní URL, pořadí/aktivace/odstranění aplikací.
 - [x] Perzistentní profil a volitelný keepAlive.
-- [x] Master Volume / Mute přes ALSA, asynchronní polling, limit příkazů a indikace konfliktu.
-- [] Ruční přesun stejného widgetu mezi lokálním a TV oknem; placeholder dálkového ovládání.
+- [x] Master Volume / Mute přes ALSA, asynchronní polling, limit příkazů a indikace kon] Ruční přesun stejného widgetu mezi lokálním a TV oknem; placeholder dálkového ovládání.
 - [x] Nastavení ALSA karty, mixeru a displejů; konfigurační soubor.
 - [x] Instalační skript závislostí, README a unit testy čisté logiky.
 

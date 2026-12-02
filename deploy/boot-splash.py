@@ -23,20 +23,31 @@ def boot_files(root=Path('/')):
     for directory in ('boot/firmware','boot'):
         boot=root/directory
         if (boot/'cmdline.txt').is_file() and (boot/'config.txt').is_file():
-            config=(boot/'config.txt').read_text()
-            # Keep firmware selection under distribution control. Never guess which
-            # kernel/DTB/initramfs combination should be booted on a working moOde.
-            active=True; auto=False
-            for line in config.splitlines():
-                line=line.split('#',1)[0].strip()
-                if line.startswith('['):active=line=='[all]'
-                if active and re.match(r'^auto_initramfs\s*=',line):auto=line.split('=',1)[1].strip()=='1'
-            if not auto:
-                raise ValueError('Boot nemá auto_initramfs=1. Nejprve ověř initramfs podle OPERATIONS.md; config.txt nebyl změněn.')
+            firmware_config((boot/'config.txt').read_text(),boot)
             if not any(p.is_file() for p in boot.glob('initramfs*')):
                 raise ValueError('Ve firmware oddílu chybí existující initramfs; boot konfigurace nebyla změněna.')
             return boot/'cmdline.txt'
     raise ValueError('Nenalezen Raspberry Pi cmdline.txt/config.txt; tento instalační krok je určen pro Raspberry Pi OS/moOde s initramfs.')
+
+
+def firmware_config(text,boot):
+    active=True; auto=False
+    lines=[line.split('#',1)[0].strip() for line in text.splitlines()]
+    for line in lines:
+        if line.startswith('['):active=line=='[all]'
+        if active and re.match(r'^auto_initramfs\s*=',line):auto=line.split('=',1)[1].strip()=='1'
+    if auto:return text
+    # The observed moOde configuration uses the standard 64-bit Pi kernels.
+    # Refuse includes/custom loaders, where appending an override is ambiguous.
+    if any(re.match(r'^(?:include\s|initramfs\s|(?:kernel|os_prefix|ramfsfile|ramfsaddr)\s*=)',line) for line in lines):
+        raise ValueError('Vlastní kernel, include nebo explicitní initramfs: automatická změna config.txt není jednoznačná.')
+    if not any(re.fullmatch(r'arm_64bit\s*=\s*1',line) for line in lines):
+        raise ValueError('Pro zapnutí initramfs je podporovaná pouze standardní 64bit konfigurace Raspberry Pi.')
+    kernels=[('kernel8.img','initramfs8'),('kernel_2712.img','initramfs_2712')]
+    existing=[(kernel,image) for kernel,image in kernels if (boot/kernel).is_file()]
+    if not existing or any(not (boot/image).is_file() for kernel,image in existing):
+        raise ValueError('Chybí standardní kernel nebo odpovídající firmware initramfs. Boot konfigurace nebyla změněna.')
+    return text.rstrip()+'\n\n# MediaKiosk: Plymouth boot splash (restore via deploy/boot-splash.py)\n[all]\nauto_initramfs=1\n'
 
 
 def command_line(text):
@@ -119,6 +130,8 @@ def restore_selector(selector):
 
 def install(image):
     cmdline=boot_files()
+    firmware=cmdline.parent/'config.txt'
+    new_firmware=firmware_config(firmware.read_text(),cmdline.parent)
     stock=STOCK
     script=theme_script((stock/'script.script').read_text())
     new_config=theme_config(CONFIG.read_text() if CONFIG.exists() else '')
@@ -134,9 +147,10 @@ def install(image):
         raise ValueError('Boot splash již existuje. Před novou instalací spusť restore; původní záloha nebude přepsána.')
     # Everything is checked and the picture rendered before the first system write.
     if not image.is_file() or image.read_bytes()[:8]!=b'\x89PNG\r\n\x1a\n':raise ValueError('Chybí PNG obrázek.')
-    originals={str(path):path.read_text() if path.exists() else None for path in (cmdline,CONFIG)}
+    originals={str(path):path.read_text() if path.exists() else None for path in (cmdline,CONFIG,firmware)}
     STATE.mkdir(parents=True,mode=0o700,exist_ok=True)
-    if previous:originals=previous['originals']
+    if previous:
+        originals={**originals,**previous['originals']}
     selector=previous.get('selector') if previous and 'selector' in previous else theme_selector()
     manifest={'originals':originals,'installed':{},'selector':selector}
     (STATE/'backup.json').write_text(json.dumps(manifest))
@@ -150,7 +164,7 @@ def install(image):
         CONFIG.parent.mkdir(parents=True,exist_ok=True)
         CONFIG.write_text(new_config); cmdline.write_text(new_cmdline)
         select_theme(selector)
-        for path in (cmdline,CONFIG):manifest['installed'][str(path)]=hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in (cmdline,CONFIG,firmware):manifest['installed'][str(path)]=hashlib.sha256(path.read_bytes()).hexdigest()
         (STATE/'backup.json').write_text(json.dumps(manifest))
         rebuild()
         images=[p for p in cmdline.parent.glob('initramfs*') if p.is_file() and re.fullmatch(r'initramfs[\w+-]*',p.name)]
@@ -159,6 +173,13 @@ def install(image):
             listing=subprocess.run(['lsinitramfs',str(image_path)],capture_output=True,text=True,check=True).stdout
             if 'mediakiosk/mediakiosk.plymouth' not in listing:
                 raise ValueError('Distribuční hook nepřenesl nové téma do '+str(image_path)+'. Boot nastavení se vrací.')
+            flavor={'initramfs8':'rpt-rpi-v8','initramfs_2712':'rpt-rpi-2712'}.get(image_path.name)
+            if flavor and not re.search(r'(?:usr/)?lib/modules/[^/\n]*'+re.escape(flavor)+r'(?:/|$)',listing,re.M):
+                raise ValueError('Initramfs neobsahuje moduly pro '+flavor+': '+str(image_path))
+        # Enable firmware loading last, after images have been rebuilt and checked.
+        firmware.write_text(new_firmware)
+        manifest['installed'][str(firmware)]=hashlib.sha256(firmware.read_bytes()).hexdigest()
+        (STATE/'backup.json').write_text(json.dumps(manifest))
     except Exception:
         restore_selector(selector)
         for path,content in originals.items():

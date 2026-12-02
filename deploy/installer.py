@@ -52,6 +52,7 @@ def main(argv=None):
             helper = shlex.quote(args.prefix+'/lib/mediakiosk/deploy/setup-power.py') if args.prefix else '"$HOME/.local/lib/mediakiosk/deploy/setup-power.py"'
             subprocess.run(ssh[:1]+['-t']+ssh[1:]+['/usr/bin/python3 '+helper], check=True)
         if args.boot_splash:
+            print('Nastavuji systémový boot splash na vzdáleném cíli…',flush=True)
             helper = shlex.quote(args.prefix+'/lib/mediakiosk/deploy/boot-splash.py') if args.prefix else '"$HOME/.local/lib/mediakiosk/deploy/boot-splash.py"'
             subprocess.run(ssh[:1]+['-t']+ssh[1:]+['/usr/bin/python3 '+helper+' install'], check=True)
         if args.reboot:
@@ -76,15 +77,16 @@ def main(argv=None):
     if args.power_controls:
         subprocess.run(['/usr/bin/python3',str(ROOT/'deploy/setup-power.py')],check=True)
     if args.boot_splash:
+        print('Nastavuji systémový boot splash…',flush=True)
         subprocess.run(['/usr/bin/python3',str(ROOT/'deploy/boot-splash.py'),'install'],check=True)
     if args.reboot:
         subprocess.run(['sudo', 'shutdown', '-r', '+1'], check=True)
         print('Instalace dokončena. Restart naplánován za 1 minutu; zrušení: sudo shutdown -c', flush=True)
         return
-    print('Hotovo. Spusť '+str(Path(args.prefix or Path.home()/'.local')/'bin/mediakiosk')+' --windowed')
+    print('Aplikace připravena. Spuštění: '+str(Path(args.prefix or Path.home()/'.local')/'bin/mediakiosk')+' --windowed')
 
 
 if __name__ == '__main__':
     try: main()
     except (OSError, subprocess.SubprocessError) as exc:
-        raise SystemExit('Instalace selhala: '+str(exc)+'\nPro --with-drm musí repozitáře cíle poskytovat libwidevinecdm0 pro jeho architekturu; s --skip-deps musí být již nainstalovaný. Podrobnosti viz OPERATIONS.md.')
+        raise SystemExit('Instalační krok selhal: '+str(exc)+'\nPodrobnosti příčiny jsou ve výpisu tohoto kroku výše. Již nainstalovaná aplikace zůstává zachována; po chybě se restart neplánuje.')
