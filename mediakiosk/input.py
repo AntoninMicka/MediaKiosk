@@ -1,8 +1,9 @@
 """Balanced virtual input. Device injection is enabled only with a verified target."""
 class InputManager:
-    def __init__(self, focus, device=None, pointer=None):
+    def __init__(self, focus, device=None, pointer=None, motion=None):
         self.focus = focus
         self.pointer = pointer or focus
+        self.motion = motion
         self.device = device
         self.pressed = set()
         self.error = ''
@@ -12,8 +13,11 @@ class InputManager:
                 from evdev import UInput, ecodes
                 from evdev.uinput import UInputError
                 self.codes = ecodes
+                # Only advertise the keyboard/media keys and mouse buttons we use.
+                # Advertising BTN_TOUCH/joystick/tablet buttons confuses input classification.
                 keys = sorted({v for k,v in ecodes.ecodes.items()
-                               if k.startswith(('KEY_', 'BTN_')) and isinstance(v, int) and v < ecodes.KEY_MAX})
+                               if k.startswith('KEY_') and isinstance(v, int) and 0 < v < 256}
+                              | {272,273,274})
                 try:
                     self.device = UInput({ecodes.EV_KEY: keys,
                         ecodes.EV_REL: [ecodes.REL_X, ecodes.REL_Y, ecodes.REL_WHEEL, ecodes.REL_HWHEEL]},
@@ -54,6 +58,9 @@ class InputManager:
         if self.device is None or not self.pointer():
             self.release_all()
             return False
+        if self.motion is not None and (x or y):
+            if not self.motion(int(x),int(y)):return False
+            x=y=0
         for code, value in ((0,x),(1,y),(8,wheel),(6,horizontal)):
             if value and not self.emit(2,code,int(value)):
                 return False

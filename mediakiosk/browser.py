@@ -3,6 +3,7 @@ from PySide6.QtCore import QUrl, Qt
 from PySide6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QPushButton,QLineEdit,QLabel,QDialog
 from PySide6.QtWebEngineCore import QWebEnginePage,QWebEngineProfile,QWebEngineSettings
 from PySide6.QtWebEngineWidgets import QWebEngineView
+from .web_media import WebMediaController
 from .config import valid_url
 from .external import ExternalApplication, park_window
 
@@ -12,6 +13,7 @@ class Browser(QWidget):
         layout=QVBoxLayout(self); layout.setContentsMargins(0,0,0,0); layout.setSpacing(2)
         self.toolbar=QWidget(); bar=QHBoxLayout(self.toolbar); bar.setContentsMargins(0,0,0,0)
         self.view=QWebEngineView(); self.page=QWebEnginePage(profile,self.view); self.view.setPage(self.page)
+        self.media=WebMediaController(self.page,self)
         self.page.settings().setAttribute(QWebEngineSettings.WebAttribute.FullScreenSupportEnabled,True)
         self.page.fullScreenRequested.connect(self.fullscreen)
         self.page.newWindowRequested.connect(self.new_window)

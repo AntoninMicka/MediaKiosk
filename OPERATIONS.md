@@ -42,7 +42,7 @@ systemctl cat localdisplay.service > "$HOME/.config/mediakiosk/localdisplay.effe
   --output "$HOME/.config/mediakiosk/moode-profile"
 ```
 
-Generátor ověří shodu uživatele služby s aktuálním účtem, xinit bez vlastního klienta a právě jeden samostatný foreground příkaz Chromium. Zachová serverové argumenty za `--`, tedy i potvrzené `-nocursor`. Nerozpoznaný profil odmítne místo odhadu. Existující výstupní složku nepřepisuje.
+Generátor ověří shodu uživatele služby s aktuálním účtem, xinit bez vlastního klienta a právě jeden samostatný foreground příkaz Chromium. Zachová serverové argumenty za `--` kromě `-nocursor`, aby byl použitelný ukazatel na TV; původní argumenty uloží do manifestu. Nerozpoznaný profil odmítne místo odhadu. Existující výstupní složku nepřepisuje.
 
 Výstup obsahuje původní `.xinitrc`, snímek efektivní služby, manifest a `client.sh`. Klient zachovává původní přípravu/rotaci displeje, touch monitor i podmínky WebUI/Peppy. Přímo před původní Chromium vloží **foreground spuštění MediaKiosk přes Qt xcb**. Po ukončení MediaKiosk, chybě konfigurace nebo vyčerpání restartů pokračuje původním Chromium ve stejné X relaci. Původní `.xinitrc`, databáze moOde, audio služby ani vendor unit se nemění. Lokální WebUI musí být v moOde zapnuté; při zvoleném Peppy zůstává původní Peppy větev.
 
@@ -59,7 +59,7 @@ cat "$HOME/.config/mediakiosk/moode-profile/90-mediakiosk.conf"
 [Service]
 # MediaKiosk managed moOde browser replacement
 ExecStart=
-ExecStart=/usr/bin/xinit "/home/tonda/.config/mediakiosk/moode-profile/client.sh" -- -nocursor
+ExecStart=/usr/bin/xinit "/home/tonda/.config/mediakiosk/moode-profile/client.sh" --
 ```
 
 Aktivace na cílovém moOde (restartuje pouze místní zobrazovací relaci, obraz během toho krátce zhasne):
@@ -391,3 +391,23 @@ Funkční dotyk není potvrzením funkční virtuální klávesnice: ta potřebu
 Volba spustí na cíli existující setup-input.sh v terminálu se sudo. Pravidlo udělí přístup pouze k `/dev/uinput` skupině mediakiosk-input, přidá instalující účet a nově uloží načítání modulu do `/etc/modules-load.d/mediakiosk-uinput.conf`. Po načtení modulu a udev pravidel čeká na dokončení udev a zkontroluje existenci znakového zařízení. Nepřidává účet do obecné skupiny input ani nepovoluje čtení všech event zařízení. Členství ve skupině se do již běžící služby nepřenese; potřebuje restart localdisplay.service nebo reboot.
 
 Uživatel potvrdil funkční restart/vypnutí z GUI, dotyk s připojenou TV a hlasitost. Přesná chyba klávesnice „input device“ zatím není známá. Pokud příprava nepomůže, pošli kompletní chybu a výstupy `ls -l /dev/uinput`, `id` a `journalctl -u localdisplay.service -b --no-pager -n 60`. Pro kontrolu skupin skutečného běžícího procesu je autoritou `/proc/PID/status`, nikoli pouze členství nového SSH shellu. Zkouška konkrétní klávesy při TV přehrávání zůstává fyzickou akceptací.
+
+
+### Dotyk virtuální klávesnice a touchpadu
+
+Po opravě zápisu do uinput uživatel hlásí funkční mezerník/šipky, ale ne písmena a touchpad. Příčina na fyzickém cíli zatím není plně ověřená. Virtuální vstup nyní hlásí jen běžné klávesové/multimediální kódy a levé/pravé/prostřední tlačítko myši; nepředstírá současně herní ovladač, stylus ani dotykový displej pomocí všech BTN kódů.
+
+Klávesy dostaly přímou obsluhu TouchBegin/TouchEnd/TouchCancel místo spoléhání pouze na syntetizované události myši při současné změně X fokusu. Zachovává se uvolnění klávesy i zrušení dotyku a opakování při držení. Touchpad navíc zpracuje krátké klepnutí jako levý klik; dvouprsté posuny se skládají i z malých pohybů. Jednoprstý pohyb zůstává relativní. Samostatná tlačítka myši a přepínač pro drag zůstávají dostupné.
+
+Ověření na Pi: přesuň prohlížeč na TV, touchpadem vyber textové pole a zkontroluj kurzor. Pak otestuj písmena, Shift a Backspace. Bez aktivního textového pole může přehrávač přijímat mezerník a šipky jen jako zkratky přehrávání; to samo nepotvrzuje selhání písmen. Automatické testy ověřují nativní dotykové události kláves, jejich uvolnění/cancel, pohyb a klik touchpadu, skládání scrollu a deklarované uinput schopnosti. Nejde o fyzickou akceptaci dotyku a X fokusu na TV.
+
+
+## Viditelný kurzor a přímé ovládání webového videa
+
+X server v původním moOde profilu startoval s `-nocursor`. Tuto globální volbu nelze vyřešit pouze změnou Qt widgetu. Pro existující spravovaný profil použij `--show-cursor`; přes SSH jde o samostatný krok s terminálem a sudo po instalaci zdrojů. Helper `setup-cursor.py` upraví pouze `localdisplay.service.d/90-mediakiosk.conf` s identifikačním komentářem MediaKiosk a známým xinit ExecStart, zachová ostatní argumenty a provede daemon-reload. Záloha je `/var/lib/mediakiosk/cursor.json`; volba helperu `restore` vrátí původní drop-in, pokud se mezitím nezměnil. Kiosk ani X se během tohoto kroku neukončuje; změna se projeví po restartu X/zařízení. Nově generované profily už -nocursor nepřebírají. Ostatní správci grafické relace a vendor unit se nepřepisují.
+
+Touchpad pamatuje vlastní pozici na ověřeném TV okně. Fyzický dotyk na malém displeji ji neresetuje doprostřed TV při každém pohybu. Kliky a scroll zůstávají přes uinput; pohyb používá ověřené a ohraničené souřadnice cílového X okna. Bez potvrzeného fokusu se vstup neodešle.
+
+Multimediální panel pro vestavěné weby už nespoléhá na přijetí systémových media kláves. Prohledá stránku i její podřízené rámce, vybere připravené médium s prioritou aktivního přehrávání a ovládá běžné HTML video/audio API. Play/Pause čeká na výsledek play(), Stop pozastaví a vrátí na začátek dostupného rozsahu, posun je ±10 s v rozsahu seekable. Chyba či nepotvrzený příkaz se zobrazí ve stavu ovladače. Další/předchozí využívá dostupné ovládací prvky YouTube; nepodporované přepnutí titulu v jiné službě se neoznačuje jako úspěch. Externí aplikace dál dostávají mediální KEY_* události.
+
+Procházení rámců používá [QWebEngineFrame od Qt 6.8](https://doc.qt.io/qt-6.8/qwebengineframe.html), tedy i cílovou instalaci 6.8.2. Příkazy se posílají jen ručně pro právě vybranou aplikaci na TV; odložený příkaz se při změně aplikace nepředá staré stránce. Nezjišťují se klíče DRM ani obsah streamu. Fyzické ověření na YouTube/HBO je stále potřeba po aktualizaci.

@@ -107,6 +107,14 @@ Pravidlo pro restart/vypnutí se omezí na instalující účet. Restart i vypnu
 - Pokud TV zmizí, compositor odmítne umístění nebo uživatel odstraní všechny dostupné aplikace v nastavení, je bezpečný návrat na lokální obrazovku povolenou výjimkou. Změna nastavení, která zakáže externí výstup právě používané aplikaci, také vyvolá návrat.
 - Při přesunu na TV se na malém displeji zobrazí záložky Multimédia / Klávesnice / Touchpad. Přípravu virtuálního vstupu a omezení viz níže.
 
+Pokud v moOde není vidět ukazatel při ovládání touchpadem, zapni ho ve spravovaném X profilu:
+
+```sh
+./deploy/install.sh --remote tonda@192.168.100.102 --show-cursor --reboot
+```
+
+Odstraní pouze `-nocursor` ze spravovaného drop-inu a zachová zálohu. Reboot je nutný pro nové spuštění X. Touchpad si pamatuje polohu ukazatele na TV mezi dotyky na malém displeji.
+
 ## Dálkový ovladač TV
 
 V dolní liště otevři **Ovladač TV**. Nabízí probuzení s ověřením stavu, uspání, HDMI kiosku, volbu HDMI 1–4 nebo vlastní CEC adresy, nabídku vstupů, šipky, OK, menu a hlasitost TV. Funguje i bez `/dev/uinput`. Vyber adaptér patřící TV v Nastavení → TV / CEC. Přímé přepínání vstupů závisí na podpoře TV; viz [podrobný postup](OPERATIONS.md#samostatný-ovladač-tv).
@@ -199,7 +207,7 @@ Přípravu lze nyní provést i vzdáleným instalátorem: `./deploy/install.sh 
 
 Skript vytvoří skupinu `mediakiosk-input`, přidá aktuální účet a nainstaluje pravidlo pro **pouze** `/dev/uinput` s režimem `0660`. Načte modul `uinput` a zapíše jeho načítání při bootu do `/etc/modules-load.d/mediakiosk-uinput.conf`. Členství dovoluje systémovou injekci vstupů všem procesům daného účtu, proto používej důvěryhodný kiosk účet. Nevytváří se přístup ke čtení ostatních vstupních zařízení. GUI běží bez root; bez evdev či oprávnění je ovladač vypnutý a ukazuje důvod. Po opravě závislostí/oprávnění kiosk restartuj.
 
-- Multimédia emitují Play/Pause, Stop, Previous, Next, Rewind a FastForward jako Linux `KEY_*`. Neovládají master mixer; jeho pravý panel zůstává samostatný.
+- Multimédia ve vestavěném prohlížeči ovládají přímo webové video: Play/Pause, zastavení a posun ±10 s. Další/předchozí používá dostupná tlačítka YouTube; u jiných služeb není univerzální přepnutí titulu. Externím aplikacím se dál posílají Linux `KEY_*`. Master mixer zůstává samostatný.
 - Klávesnice poskytuje fyzické kódy kláves, F1–F12, čísla, symboly, navigaci a přepínatelné modifikátory Ctrl/Alt/Shift/Super/AltGr. Běžné klávesy se při držení opakují. Caps používá běžnou systémovou přepínací klávesu.
 - Volba CZ/EN mění **popisky**, nikoli rozložení operačního systému. Nastav v cílové X11 relaci odpovídající XKB `cz` (QWERTZ) nebo `us`, například pomocí systémového nastavení klávesnice. Shift a AltGr vytvářejí symboly podle tohoto XKB. Přepnutí popisků uvolní modifikátory.
 - Touchpad: jeden prst relativní pohyb, dva prsty svislý/vodorovný scroll. Levé/Pravé jsou stisk/uvolnění; pro drag zapni „Držet levé“, proveď pohyb a tlačítko znovu vypni. Fyzická myš může ovládat tutéž plochu tažením.

@@ -56,3 +56,23 @@ class QtTests(unittest.TestCase):
         self.addCleanup(e.close); self.addCleanup(e.shutdown); self.wait(150)
         self.assertEqual(e.process.state(),QProcess.ProcessState.NotRunning)
         self.assertFalse(e.window_timer.isActive()); self.assertTrue(e.status.text())
+
+    def test_touchpad_keeps_tv_position_when_physical_touch_returns_locally(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from mediakiosk.window import MainWindow
+        window=SimpleNamespace(focus_target=lambda:True,target_id=lambda:42,output_epoch=1,
+                               pointer_context=None,pointer_position=None,pointer_bounds=None)
+        calls=[]
+        def command(*args):
+            calls.append(args)
+            if args[1]=='getwindowgeometry':return 'X=1024\nY=0\nWIDTH=1920\nHEIGHT=1080'
+            if args[1]=='getmouselocation':return 'X=100\nY=100'
+            return ''
+        with patch('mediakiosk.window.command',side_effect=command):
+            self.assertTrue(MainWindow.pointer_target(window))
+            self.assertEqual(window.pointer_position,(1984,540))
+            self.assertTrue(MainWindow.move_remote_pointer(window,100,50))
+            self.assertEqual(window.pointer_position,(2084,590))
+            self.assertTrue(MainWindow.pointer_target(window))
+            self.assertEqual(calls[-1],('xdotool','mousemove','2084','590'))

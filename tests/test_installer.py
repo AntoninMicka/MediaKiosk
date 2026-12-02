@@ -117,3 +117,11 @@ class InstallerTests(unittest.TestCase):
         self.assertIn('setup-input.sh',calls[1].args[0][-1])
         self.assertIn('-t',calls[1].args[0]); self.assertTrue(calls[1].args[0][-1].startswith('/bin/sh '))
         self.assertNotIn('--input-controls',calls[0].args[0][-1])
+
+    def test_show_cursor_is_separate_privileged_step_on_remote(self):
+        with patch.object(installer.subprocess,'run') as run:
+            installer.main(['--remote','user@host','--show-cursor','--skip-deps','--reboot'])
+        calls=run.call_args_list
+        self.assertIn('setup-cursor.py',calls[1].args[0][-1]); self.assertIn('-t',calls[1].args[0])
+        self.assertNotIn('--show-cursor',calls[0].args[0][-1])
+        self.assertIn('shutdown',calls[-1].args[0][-1])

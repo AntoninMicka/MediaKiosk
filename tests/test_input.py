@@ -67,3 +67,11 @@ class InputStartupTests(unittest.TestCase):
     def test_unexpected_programming_error_is_not_suppressed(self):
         with patch.dict('sys.modules',self.dependency(ValueError('invalid capability'))):
             self.assertRaises(ValueError,InputManager,lambda:True)
+
+class RemoteMotionTests(unittest.TestCase):
+    def test_motion_adapter_does_not_duplicate_relative_movement(self):
+        device=Device(); motion=Mock(return_value=True)
+        manager=InputManager(lambda:True,device,motion=motion)
+        self.assertTrue(manager.relative(10,20,wheel=1))
+        motion.assert_called_once_with(10,20)
+        self.assertEqual(device.events,[(2,8,1),('SYN',)])

@@ -40,5 +40,5 @@ class MoodeTests(unittest.TestCase):
             moode.prepare(original,service,'localdisplay.service',launcher,output)
             self.assertEqual(before,(original.read_bytes(),service.read_bytes()))
             self.assertEqual((output/'xinitrc.original').read_bytes(),before[0])
-            self.assertIn('" -- -nocursor',(output/'90-mediakiosk.conf').read_text())
+            self.assertNotIn('-nocursor',(output/'90-mediakiosk.conf').read_text())
             self.assertRaises(ValueError,moode.prepare,original,service,'localdisplay.service',launcher,output)

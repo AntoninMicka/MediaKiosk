@@ -73,7 +73,8 @@ def prepare(xinitrc, service_file, unit, launcher, output):
     if not launcher.is_file() or not os.access(launcher,os.X_OK):raise ValueError('Nejdříve nainstaluj spustitelný launcher MediaKiosk.')
     raw=xinitrc.read_bytes(); source=raw.decode('utf-8')
     service=service_file.read_text()
-    server_args=validate_service(service,pwd.getpwuid(os.getuid()).pw_name)
+    original_server_args=validate_service(service,pwd.getpwuid(os.getuid()).pw_name)
+    server_args=[arg for arg in original_server_args if arg!='-nocursor']
     client=replacement_client(source,launcher)
     syntax=subprocess.run(['/bin/bash','-n'],input=client,text=True,capture_output=True)
     if syntax.returncode:raise ValueError('Klient neprošel bash -n: '+syntax.stderr)
@@ -83,7 +84,7 @@ def prepare(xinitrc, service_file, unit, launcher, output):
     (output/'service.original').write_text(service)
     path=output/'client.sh'; path.write_text(client); path.chmod(0o755)
     (output/'90-mediakiosk.conf').write_text('[Service]\n# MediaKiosk managed moOde browser replacement\nExecStart=\nExecStart=/usr/bin/xinit "'+str(path)+'" --'+(' '+' '.join(server_args) if server_args else '')+'\n')
-    manifest={'unit':unit,'serverArguments':server_args,'xinitrc':str(xinitrc),'sourceSha256':hashlib.sha256(raw).hexdigest(),
+    manifest={'unit':unit,'serverArguments':server_args,'originalServerArguments':original_server_args,'xinitrc':str(xinitrc),'sourceSha256':hashlib.sha256(raw).hexdigest(),
               'serviceSource':str(service_file),'launcher':str(launcher),'client':str(path)}
     (output/'manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+'\n')
     print('Připraveno:',output)

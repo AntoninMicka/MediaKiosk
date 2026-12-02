@@ -16,6 +16,7 @@ PACKAGES = ['python3', 'python3-pyside6.qtwidgets', 'python3-pyside6.qtwebengine
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--defer-boot-refresh', action='store_true', help=argparse.SUPPRESS)
+    parser.add_argument('--show-cursor', action='store_true', help='Povolit kurzor v existujícím spravovaném moOde xinit profilu')
     parser.add_argument('--input-controls', action='store_true', help='Připravit uinput a oprávnění virtuální klávesnice/touchpadu')
     parser.add_argument('--power-controls', action='store_true', help='Povolit restart/vypnutí z GUI pro kiosk účet pomocí omezeného sudoers pravidla')
     parser.add_argument('--boot-splash', action='store_true', help='Zapnout systémový Plymouth splash na Raspberry Pi s initramfs')
@@ -50,6 +51,9 @@ def main(argv=None):
         command = ('set -eu; work=$(mktemp -d); trap \'rm -rf -- "$work"\' EXIT HUP INT TERM; '
                    'tar -xzf - -C "$work"; /usr/bin/python3 "$work/deploy/installer.py" --skip-deps --defer-boot-refresh '+shlex.join([o for o in options if o != '--skip-deps']))
         subprocess.run(ssh+[command], input=data.getvalue(), check=True)
+        if args.show_cursor:
+            helper = shlex.quote(args.prefix+'/lib/mediakiosk/deploy/setup-cursor.py') if args.prefix else '"$HOME/.local/lib/mediakiosk/deploy/setup-cursor.py"'
+            subprocess.run(ssh[:1]+['-t']+ssh[1:]+['/usr/bin/python3 '+helper],check=True)
         if args.input_controls:
             helper = shlex.quote(args.prefix+'/lib/mediakiosk/deploy/setup-input.sh') if args.prefix else '"$HOME/.local/lib/mediakiosk/deploy/setup-input.sh"'
             subprocess.run(ssh[:1]+['-t']+ssh[1:]+['/bin/sh '+helper],check=True)
@@ -77,6 +81,8 @@ def main(argv=None):
     subprocess.run(['/usr/bin/python3', str(ROOT/'deploy/manage.py'), 'install', *prefix], check=True)
     if args.autostart:
         subprocess.run(['/usr/bin/python3', str(ROOT/'deploy/manage.py'), 'enable-autostart', *prefix], check=True)
+    if args.show_cursor and not args.defer_boot_refresh:
+        subprocess.run(['/usr/bin/python3',str(ROOT/'deploy/setup-cursor.py')],check=True)
     if args.input_controls and not args.defer_boot_refresh:
         subprocess.run(['/bin/sh',str(ROOT/'deploy/setup-input.sh')],check=True)
     if not args.defer_boot_refresh:

@@ -1,9 +1,44 @@
-from PySide6.QtCore import Qt, QEvent
+from PySide6.QtCore import Qt, QEvent, QTimer, QPointF
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QPushButton, QLabel, QTabWidget, QComboBox, QSizePolicy
 
 
+class TouchKeyButton(QPushButton):
+    """Keep a native touch sequence even when key injection changes X focus."""
+    def __init__(self,label):
+        super().__init__(label)
+        self.setAttribute(Qt.WidgetAttribute.WA_AcceptTouchEvents)
+        self.touch_active=False; self.was_checked=False; self.touch_repeat_enabled=False
+        self.touch_repeat=QTimer(self); self.touch_repeat.setSingleShot(True)
+        self.touch_repeat.timeout.connect(self.repeat_touch)
+    def repeat_touch(self):
+        if self.touch_active and self.isDown() and not self.isCheckable():
+            self.pressed.emit(); self.touch_repeat.start(self.autoRepeatInterval())
+    def event(self,event):
+        kind=event.type()
+        if kind==QEvent.Type.TouchBegin and self.isEnabled():
+            self.touch_active=True; self.was_checked=self.isChecked()
+            self.touch_repeat_enabled=self.autoRepeat(); self.setAutoRepeat(False); self.setDown(True)
+            if self.isCheckable():self.setChecked(not self.was_checked)
+            self.pressed.emit()
+            if self.touch_repeat_enabled and not self.isCheckable():self.touch_repeat.start(self.autoRepeatDelay())
+            event.accept(); return True
+        if kind==QEvent.Type.TouchUpdate and self.touch_active:
+            event.accept(); return True
+        if kind in (QEvent.Type.TouchEnd,QEvent.Type.TouchCancel) and self.touch_active:
+            self.touch_active=False; self.touch_repeat.stop(); self.setDown(False); self.setAutoRepeat(self.touch_repeat_enabled)
+            if kind==QEvent.Type.TouchCancel and self.isCheckable():self.setChecked(self.was_checked)
+            self.released.emit()
+            if kind==QEvent.Type.TouchEnd:self.clicked.emit()
+            event.accept(); return True
+        return super().event(event)
+    def hideEvent(self,event):
+        if self.touch_active:
+            self.touch_active=False; self.touch_repeat.stop(); self.setDown(False); self.setAutoRepeat(self.touch_repeat_enabled); self.released.emit()
+        super().hideEvent(event)
+
+
 def button(label, code, manager, modifier=False):
-    b = QPushButton(label)
+    b = TouchKeyButton(label)
     b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
     if modifier:
         b.setCheckable(True)
@@ -18,11 +53,15 @@ def button(label, code, manager, modifier=False):
 
 
 class MultimediaKeysWidget(QWidget):
-    def __init__(self, manager):
+    def __init__(self, manager,media=None):
         super().__init__()
         grid = QGridLayout(self)
         for i,(title,code) in enumerate([('⏮ Previous',165),('⏪ Rewind',168),('▶ / ⏸',164),('■ Stop',166),('⏩ Forward',208),('⏭ Next',163)]):
-            grid.addWidget(button(title,code,manager),i//3,i%3)
+            b=button(title,code,manager) if media is None else TouchKeyButton(title)
+            if media is not None:
+                b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+                b.clicked.connect(lambda checked=False,code=code:media(code))
+            grid.addWidget(b,i//3,i%3)
 
 
 class VirtualKeyboardWidget(QWidget):
@@ -65,9 +104,9 @@ class VirtualKeyboardWidget(QWidget):
 
 class TouchpadWidget(QWidget):
     def __init__(self,manager):
-        super().__init__(); self.manager=manager; self.last=None
+        super().__init__(); self.manager=manager; self.last=None; self.origin=None; self.moved=False; self.multi=False; self.scroll=QPointF()
         root=QVBoxLayout(self); root.setContentsMargins(4,4,4,4); root.setSpacing(2)
-        self.pad=QLabel('Touchpad: pohyb · dva prsty: scroll\nPro přetažení zapni Držet levé a pohybuj prstem.')
+        self.pad=QLabel('Touchpad: pohyb · klepnutí: levý klik · dva prsty: scroll\nPro přetažení zapni Držet levé a pohybuj prstem.')
         self.pad.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.pad.setStyleSheet('background:#28313e;border:1px solid #65758b;')
         self.pad.setMinimumHeight(100)
@@ -77,34 +116,54 @@ class TouchpadWidget(QWidget):
         for title,code in [('Levé',272),('Pravé',273)]:row.addWidget(button(title,code,manager))
         row.addWidget(button('Držet levé (drag)',272,manager,True))
         root.addLayout(row)
+    def begin_pointer(self,pos):
+        self.last=QPointF(pos); self.origin=QPointF(pos); self.moved=False; self.multi=False; self.scroll=QPointF()
+    def move_pointer(self,pos,count=1):
+        pos=QPointF(pos)
+        if self.last is None:self.begin_pointer(pos); return
+        self.multi=self.multi or count>1
+        if self.origin is not None and (pos-self.origin).manhattanLength()>6:self.moved=True
+        delta=pos-self.last
+        if count>1:
+            self.scroll+=delta
+            wheel=int(-self.scroll.y()/8); horizontal=int(self.scroll.x()/8)
+            if wheel or horizontal:
+                self.manager.relative(wheel=wheel,horizontal=horizontal)
+                self.scroll-=QPointF(horizontal*8,-wheel*8)
+        elif self.moved:self.manager.relative(round(delta.x()),round(delta.y()))
+        self.last=pos
+    def end_pointer(self,cancel=False):
+        if not cancel and self.origin is not None and not self.moved and not self.multi:
+            self.manager.key(272,True); self.manager.key(272,False)
+        if cancel:self.manager.release_all()
+        self.last=self.origin=None
     def eventFilter(self,obj,event):
-        t=event.type()
-        if t in (QEvent.Type.TouchBegin,QEvent.Type.TouchUpdate,QEvent.Type.TouchEnd,QEvent.Type.TouchCancel):
+        kind=event.type()
+        if kind in (QEvent.Type.TouchBegin,QEvent.Type.TouchUpdate,QEvent.Type.TouchEnd,QEvent.Type.TouchCancel):
             points=event.points()
             pos=points[0].position() if points else None
-            if t==QEvent.Type.TouchUpdate and pos is not None and self.last is not None:
-                delta=pos-self.last
-                if len(points)>1:self.manager.relative(wheel=round(-delta.y()/8),horizontal=round(delta.x()/8))
-                else:self.manager.relative(round(delta.x()),round(delta.y()))
-            self.last=None if t in (QEvent.Type.TouchEnd,QEvent.Type.TouchCancel) else pos
-            if t==QEvent.Type.TouchCancel:self.manager.release_all()
+            if kind==QEvent.Type.TouchBegin and pos is not None:
+                self.begin_pointer(pos); self.multi=len(points)>1
+            elif kind==QEvent.Type.TouchUpdate and pos is not None:self.move_pointer(pos,len(points))
+            elif kind in (QEvent.Type.TouchEnd,QEvent.Type.TouchCancel):self.end_pointer(kind==QEvent.Type.TouchCancel)
             event.accept(); return True
-        if t==QEvent.Type.MouseButtonPress:self.last=event.position(); return True
-        if t==QEvent.Type.MouseMove and self.last is not None:
-            delta=event.position()-self.last; self.last=event.position()
-            self.manager.relative(round(delta.x()),round(delta.y())); return True
-        if t==QEvent.Type.MouseButtonRelease:self.last=None; return True
+        if kind==QEvent.Type.MouseButtonPress:
+            self.begin_pointer(event.position()); event.accept(); return True
+        if kind==QEvent.Type.MouseMove and self.last is not None:
+            self.move_pointer(event.position()); event.accept(); return True
+        if kind==QEvent.Type.MouseButtonRelease:
+            self.end_pointer(); event.accept(); return True
         return super().eventFilter(obj,event)
 
 
 class RemoteControlWidget(QWidget):
-    def __init__(self,manager):
+    def __init__(self,manager,media=None):
         super().__init__(); self.manager=manager
         root=QVBoxLayout(self); root.setContentsMargins(4,4,4,4); root.setSpacing(2); self.title=QLabel('Dálkový ovladač'); root.addWidget(self.title)
         self.status=QLabel(manager.error or 'Virtuální vstup připraven'); self.status.setWordWrap(True); root.addWidget(self.status)
         self.tabs=QTabWidget(); root.addWidget(self.tabs,1)
         self.keyboard=VirtualKeyboardWidget(manager)
-        for widget,title in [(MultimediaKeysWidget(manager),'Multimédia'),(self.keyboard,'Klávesnice'),(TouchpadWidget(manager),'Touchpad')]:self.tabs.addTab(widget,title)
+        for widget,title in [(MultimediaKeysWidget(manager,media),'Multimédia'),(self.keyboard,'Klávesnice'),(TouchpadWidget(manager),'Touchpad')]:self.tabs.addTab(widget,title)
         self.tabs.currentChanged.connect(self.reset)
         self.tabs.setEnabled(manager.device is not None)
     def reset(self,*args):

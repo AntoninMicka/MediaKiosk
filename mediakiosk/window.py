@@ -42,8 +42,9 @@ class MainWindow(QMainWindow):
         self.local_page=QWidget(); self.local_layout=QVBoxLayout(self.local_page); self.local_layout.setContentsMargins(0,0,0,0)
         self.empty=QLabel('Vyber nebo přidej aplikaci v Nastavení.'); self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter); self.empty.setWordWrap(True); self.local_layout.addWidget(self.empty)
         self.content.addWidget(self.local_page)
-        self.input=InputManager(self.focus_target,pointer=self.pointer_target)
-        self.remote=RemoteControlWidget(self.input); self.remote_title=self.remote.title
+        self.pointer_position=None; self.pointer_context=None; self.pointer_bounds=None
+        self.input=InputManager(self.focus_target,pointer=self.pointer_target,motion=self.move_remote_pointer)
+        self.remote=RemoteControlWidget(self.input,self.media_command); self.remote_title=self.remote.title
         self.content.addWidget(self.remote)
         self.parking=QWidget(self); self.parking.hide()
         data_dir=Path(os.environ.get('XDG_DATA_HOME',str(Path.home()/'.local/share')))/'mediakiosk'/'browser'
@@ -113,24 +114,45 @@ class MainWindow(QMainWindow):
             self.remote.reset()
             self.tv.setGeometry(self.output_screen.geometry())
             if isinstance(self.current,ExternalApplication):self.current.set_external(True)
+    def media_command(self,code):
+        if not self.external or self.current is None:return
+        target=self.current
+        if isinstance(target,ExternalApplication):
+            self.input.key(code,True); self.input.key(code,False)
+        else:
+            self.remote.status.setText('Ovládám webový přehrávač…')
+            target.media.run(code,self.remote.status.setText,
+                allowed=lambda:not self.shutting and self.external and self.current is target)
     def target_id(self):
         if not self.external or self.current is None:return None
         return self.current.target if isinstance(self.current,ExternalApplication) else int(self.tv.winId())
     def pointer_target(self):
         if not self.focus_target():return False
         target=self.target_id()
-        # Physical touch puts the shared pointer back on the control display.
-        # Before virtual mouse input, put it into the target if it left that window.
         geometry=command('xdotool','getwindowgeometry','--shell',str(target))
         location=command('xdotool','getmouselocation','--shell')
         try:
             g=dict(line.split('=',1) for line in geometry.splitlines())
             p=dict(line.split('=',1) for line in location.splitlines())
             x,y=int(p['X']),int(p['Y']); gx,gy=int(g['X']),int(g['Y'])
-            if not (gx<=x<gx+int(g['WIDTH']) and gy<=y<gy+int(g['HEIGHT'])):
-                return command('xdotool','mousemove','--window',str(target),str(int(g['WIDTH'])//2),str(int(g['HEIGHT'])//2)) is not None
+            width,height=int(g['WIDTH']),int(g['HEIGHT'])
+            if width<=0 or height<=0:return False
+            bounds=(gx,gy,width,height); context=(target,bounds,self.output_epoch)
+            if context!=self.pointer_context:
+                self.pointer_context=context; self.pointer_bounds=bounds
+                self.pointer_position=(x,y) if gx<=x<gx+width and gy<=y<gy+height else (gx+width//2,gy+height//2)
+            # Touch on the control screen must not reset the virtual TV position.
+            if (x,y)!=self.pointer_position:
+                return command('xdotool','mousemove',*(str(v) for v in self.pointer_position)) is not None
             return True
         except (AttributeError,KeyError,ValueError):return False
+    def move_remote_pointer(self,dx,dy):
+        if self.pointer_bounds is None or self.pointer_position is None:return False
+        gx,gy,width,height=self.pointer_bounds; x,y=self.pointer_position
+        position=(max(gx,min(gx+width-1,x+dx)),max(gy,min(gy+height-1,y+dy)))
+        if command('xdotool','mousemove',*(str(v) for v in position)) is None:return False
+        self.pointer_position=position
+        return True
     def check_input_focus(self):
         if not self.input.pressed:return
         active=focused_window()
