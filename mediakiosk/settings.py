@@ -32,8 +32,11 @@ class SettingsDialog(QDialog):
         audio=QWidget(); tabs.addTab(audio,'Zvuk'); f=QFormLayout(audio)
         self.card=QLineEdit(cfg['audio']['card']); self.card.setPlaceholderText('Výchozí karta ALSA')
         self.control=QLineEdit(cfg['audio']['control']); self.limit=QSpinBox(); self.limit.setRange(1,100); self.limit.setSuffix(' %'); self.limit.setValue(cfg['audio']['maxVolume'])
+        self.sink=QLineEdit(cfg['audio'].get('pulseSink','')); self.sink.setPlaceholderText('Automaticky podle ALSA karty')
+        self.pcm=QLineEdit(cfg['audio'].get('playbackDevice','')); self.pcm.setPlaceholderText('plughw:KARTA,0 podle ALSA karty')
+        f.addRow('PulseAudio / PipeWire sink',self.sink); f.addRow('ALSA PCM výstup',self.pcm)
         f.addRow('ALSA karta (číslo nebo ID)',self.card); f.addRow('Playback mixer',self.control); f.addRow('Limit příkazů z kiosku',self.limit)
-        info=QLabel('Kartu a prvek zjistíš pomocí aplay -l a amixer -c N scontrols. Limit neblokuje změny provedené jiným programem.'); info.setWordWrap(True); f.addRow(info)
+        info=QLabel('Výstupy: pactl list short sinks / aplay -L. Směrování webového zvuku se použije po restartu kiosku. Kartu a prvek zjistíš pomocí aplay -l a amixer -c N scontrols. Limit neblokuje změny provedené jiným programem.'); info.setWordWrap(True); f.addRow(info)
         display=QWidget(); tabs.addTab(display,'Displeje'); f=QFormLayout(display)
         self.local=QComboBox(); self.tv=QComboBox()
         for cb,k in [(self.local,'local'),(self.tv,'external')]:
@@ -122,7 +125,7 @@ class SettingsDialog(QDialog):
     def done(self,result):
         self.cec.stop(); super().done(result)
     def accept(self):
-        self.commit(); self.cfg['audio']={'card':self.card.text().strip(),'control':self.control.text().strip(),'maxVolume':self.limit.value()}
+        self.commit(); self.cfg['audio']={'card':self.card.text().strip(),'control':self.control.text().strip(),'maxVolume':self.limit.value(),'pulseSink':self.sink.text().strip(),'playbackDevice':self.pcm.text().strip()}
         self.cfg['display']={'local':self.local.currentData(),'external':self.tv.currentData()}
         self.cfg['hardware']={'device':self.encoder_device.text().strip(),'step':self.encoder_step.value(),'relativeCode':self.encoder_axis.value(),'muteCode':self.encoder_mute.value(),'invert':self.encoder_invert.isChecked()}
         self.cfg['cec']={'device':self.cec_device.currentText().strip(),'monitorPower':self.cec_monitor.isChecked()}

@@ -13,10 +13,22 @@ Používej účet běžného uživatele s přístupem k ALSA a existující graf
 ```sh
 cd MediaKiosk
 ./deploy/install.sh
-/usr/bin/python3 main.py --windowed
+~/.local/bin/mediakiosk --windowed
 ```
 
-Skript pouze instaluje systémové závislosti, sám nenastavuje autostart, nevypíná stávající lokální prohlížeč ani neupravuje moOde. Balíčky lze nainstalovat i přímo:
+Instalátor nainstaluje závislosti a aplikaci do `~/.local`, při aktualizaci zachová konfiguraci a přihlášení. Běžící kiosk nejprve ukonči (`~/.local/bin/mediakiosk --stop`). Volitelný `--prefix /absolutní/cesta` mění umístění aplikace, `--skip-deps` přeskočí instalaci balíčků. `--autostart` zapne start při přihlášení do desktopu; pro moOde bez desktopu dál použij postup v OPERATIONS.md.
+
+Síťová instalace ze stejného checkoutu přes SSH (na cíli musí existovat běžný účet, Python 3, tar a sudo):
+
+```sh
+./deploy/install.sh --remote tonda@raspberrypi.local
+# Desktop PC, vlastní SSH port a autostart:
+./deploy/install.sh --remote uzivatel@pc --port 2222 --autostart
+```
+
+SSH používá běžné ověřování a kontrolu klíče serveru. Závislosti se instalují přes terminál se sudo, zdroje se přenesou do dočasného adresáře a po instalaci odstraní. Aplikace se automaticky nespouští; výstup a zvuk ověř na cíli. Instalátor neupravuje moOde ani jeho služby.
+
+Balíčky lze nainstalovat i přímo:
 
 ```sh
 sudo apt install python3 python3-pyside6.qtwidgets python3-pyside6.qtwebenginewidgets alsa-utils qt6-wayland python3-evdev xdotool wmctrl v4l-utils
@@ -71,6 +83,14 @@ V Nastavení → Zvuk vyber kartu (číslo nebo ALSA ID, prázdné znamená výc
 Aplikace používá `amixer -M ... sget` a `sset` přes QProcess, bez shellu a bez zápisu do mixeru při startu. Hodnoty se načítají každou sekundu. Pokud mixer neexistuje, ovládání se vypne a ikona ALSA ukáže chybu v tooltipu. Mono/stereo hodnoty jsou čteny, pro zobrazení se používá vyšší kanál a změna hlasitosti nastaví kanály společně. Nativní Mute se používá, pokud má ALSA prvek přepínač; jinak je náhradou nastavení na 0 % a obnovení předchozí hodnoty v rámci běhu kiosku, pokud jiný proces hlasitost nezměnil. Minimum nemusí u každého DAC znamenat ticho.
 
 **Omezení:** moOde může při změně rendereru přepsat stejný hardwarový mixer, a tím překročit i limit kiosku. Kiosk takovou změnu pouze zobrazí a upozorní na ni, neprosazuje limit automaticky. Nelze tvrdit, že jde o nezávislý koncový stupeň nebo že je regulace funkční pro všechny zdroje, dokud to neověříš s MPD, Bluetooth a Spotify Connect. Pokud jsou jednotlivé zdroje směrovány na jiná zařízení, ovladač je neovlivní. Zvuk Qt WebEngine navíc závisí na zvukovém backendu systému a na dostupnosti zařízení při přehrávání z moOde. Případná nezávislá hardwarová regulace zesilovače / samostatný mixer je další etapa.
+
+### Směrování webového zvuku
+
+Nastavení ALSA karty se nyní předává také webovému přehrávači, nikoli pouze mixeru. Při dostupném PulseAudio / PipeWire se hledá právě jeden sink se stejnou ALSA kartou. Pokud má karta více profilů či HDMI výstupů, vyplň konkrétní **PulseAudio / PipeWire sink** podle `pactl list short sinks`. Bez zvukového serveru dostane ALSA backend Chromium `plughw:KARTA,0`; jiné PCM (například sdílený dmix) vyplň do **ALSA PCM výstup** podle `aplay -L`. Prázdná karta i sink ponechají výstup grafické relace.
+
+Po uložení výstupu restartuj kiosk. Nejednoznačný nebo chybějící sink při startu vypne webový zvuk a zobrazí důvod; nastavení lze opravit v GUI. Nastavení nemění systémový výchozí výstup ani směrování MPD/moOde. PCM volba se týká ALSA backendu; při aktivním PulseAudio rozhoduje sink. Přístup k DAC obsazenému MPD a sdílení zařízení vyžadují ověření na cíli.
+
+Použité mechanismy: [PulseAudio PULSE_SINK](https://www.freedesktop.org/projects/pulseaudio/FAQ/) a [Chromium ALSA output device](https://chromium.googlesource.com/chromium/src/+/HEAD/media/base/media_switches.cc).
 
 ## Dva displeje
 

@@ -1,0 +1,59 @@
+#!/usr/bin/python3
+"""Local user installation or source transfer over SSH, without changing moOde."""
+import argparse
+import io
+import os
+from pathlib import Path
+import shlex
+import subprocess
+import tarfile
+from manage import ROOT, CONTENT
+
+PACKAGES = ['python3', 'python3-pyside6.qtwidgets', 'python3-pyside6.qtwebenginewidgets',
+            'alsa-utils', 'pulseaudio-utils', 'qt6-wayland', 'python3-evdev', 'xdotool', 'wmctrl', 'v4l-utils']
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--remote', help='SSH cíl, například tonda@raspberrypi.local')
+    parser.add_argument('--port', type=int, default=22)
+    parser.add_argument('--prefix', help='Absolutní instalační prefix na cíli (výchozí ~/.local)')
+    parser.add_argument('--skip-deps', action='store_true', help='Závislosti jsou již nainstalované')
+    parser.add_argument('--autostart', action='store_true', help='Zapnout XDG autostart pro desktop')
+    args = parser.parse_args(argv)
+    if args.prefix and not Path(args.prefix).is_absolute(): parser.error('--prefix musí být absolutní cesta na cíli')
+    if not 1 <= args.port <= 65535: parser.error('Neplatný SSH port')
+    options = []
+    if args.prefix: options += ['--prefix', args.prefix]
+    if args.skip_deps: options += ['--skip-deps']
+    if args.autostart: options += ['--autostart']
+    if args.remote:
+        if args.remote.startswith('-') or any(c.isspace() for c in args.remote): parser.error('Neplatný SSH cíl')
+        ssh = ['ssh', '-p', str(args.port), args.remote]
+        # Authenticate sudo on a terminal before streaming the archive over stdin.
+        if not args.skip_deps:
+            subprocess.run(ssh[:1]+['-t']+ssh[1:]+['sudo apt-get update && sudo apt-get install -y '+shlex.join(PACKAGES)], check=True)
+        data = io.BytesIO()
+        with tarfile.open(fileobj=data, mode='w:gz') as archive:
+            for name in CONTENT:
+                archive.add(ROOT/name, arcname=name, filter=lambda info: None if '__pycache__' in Path(info.name).parts else info)
+        command = ('set -eu; work=$(mktemp -d); trap \'rm -rf -- "$work"\' EXIT HUP INT TERM; '
+                   'tar -xzf - -C "$work"; /usr/bin/python3 "$work/deploy/installer.py" --skip-deps '+shlex.join([o for o in options if o != '--skip-deps']))
+        subprocess.run(ssh+[command], input=data.getvalue(), check=True)
+        return
+    if os.getuid() == 0: parser.error('Spusť jako běžný uživatel, ne root.')
+    if not args.skip_deps:
+        subprocess.run(['sudo', 'apt-get', 'update'], check=True)
+        subprocess.run(['sudo', 'apt-get', 'install', '-y', *PACKAGES], check=True)
+    subprocess.run(['/usr/bin/python3', '-c', 'from PySide6.QtWebEngineWidgets import QWebEngineView'], check=True)
+    prefix = ['--prefix', args.prefix] if args.prefix else []
+    subprocess.run(['/usr/bin/python3', str(ROOT/'deploy/manage.py'), 'install', *prefix], check=True)
+    if args.autostart:
+        subprocess.run(['/usr/bin/python3', str(ROOT/'deploy/manage.py'), 'enable-autostart', *prefix], check=True)
+    print('Hotovo. Spusť '+str(Path(args.prefix or Path.home()/'.local')/'bin/mediakiosk')+' --windowed')
+
+
+if __name__ == '__main__':
+    try: main()
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise SystemExit('Instalace selhala: '+str(exc))

@@ -8,14 +8,25 @@ def main():
     parser.add_argument('--windowed',action='store_true',help='Vývojový režim bez fullscreen na malém displeji')
     parser.add_argument('--config',type=Path,help='Alternativní konfigurační soubor')
     opts=parser.parse_args()
-    try:cfg=load(opts.config)
+    try:
+        cfg=load(opts.config)
+
     except (OSError,ValueError,KeyError,TypeError) as e:
         print(f'Chyba konfigurace: {e}',file=sys.stderr);return 2
-    from PySide6.QtWidgets import QApplication
+    from mediakiosk.routing import configure_browser_audio
+    audio_error = None
+    try: configure_browser_audio(cfg['audio'])
+    except (OSError, ValueError) as exc:
+        import os
+        audio_error = str(exc)
+        os.environ['QTWEBENGINE_CHROMIUM_FLAGS'] = os.environ.get('QTWEBENGINE_CHROMIUM_FLAGS', '') + ' --mute-audio'
+    from PySide6.QtWidgets import QApplication, QMessageBox
     from mediakiosk.window import MainWindow
     app=QApplication(sys.argv[:1]); app.setApplicationName('MediaKiosk'); app.setOrganizationName('MediaKiosk')
     from PySide6.QtCore import QTimer
     win=MainWindow(cfg,opts.config,opts.windowed); win.show_local()
+    if audio_error:
+        QMessageBox.warning(win, 'Webový zvuk je vypnutý', audio_error+' Oprav nastavení a restartuj kiosk.')
     # Let SIGTERM from the session supervisor close virtual inputs and child apps.
     signal.signal(signal.SIGTERM,lambda *_:app.quit())
     signal.signal(signal.SIGINT,lambda *_:app.quit())

@@ -60,6 +60,10 @@ def validate(cfg):
     a = cfg['audio']
     if not isinstance(a['card'],str) or not isinstance(a['control'],str) or not a['control'].strip() or a['control'].startswith('-'):
         raise ValueError('Zadej platný ALSA mixer.')
+    for key in ('pulseSink', 'playbackDevice'):
+        value = a.get(key, '')
+        if not isinstance(value, str) or any(c.isspace() or ord(c) < 32 for c in value) or value.startswith('-'):
+            raise ValueError('Neplatný audio výstup: '+key)
     if a['card'].startswith('-'):
         raise ValueError('Neplatná ALSA karta.')
     if type(a['maxVolume']) is not int or not 1 <= a['maxVolume'] <= 100:
