@@ -599,3 +599,40 @@ zastavení běžícího kiosku použij v dalším terminálu `appsteward try-sto
 případně `stop` pro instalovanou instanci. Na zařízení je nutný AppSteward
 s podporou `tui` a standardní Python modul `curses`; GUI závislosti
 MediaKiosku tím nejsou nahrazeny.
+
+### Přímé nasazení z PC a připojení v TUI
+
+Z aktuálního checkoutu MediaKiosku lze vytvořit instanci na Raspberry Pi
+přímo, bez Git serveru a bez samostatného `init`. Příkazy spouštěj na PC:
+
+```sh
+appsteward --host tonda@192.168.100.102 bootstrap
+appsteward --host tonda@192.168.100.102 \
+  --remote-wrapper /home/tonda/.local/bin/appsteward \
+  --instance /home/tonda/apps/mediakiosk install --direct .
+```
+
+Použij skutečnou cestu wrapperu vypsanou bootstrapem. Zdroj `.` je checkout
+na PC; instance vzniká na cíli. Další nasazení používá stejné volby a
+`update --direct .`. Cílové závislosti, oprávnění a konfiguraci připrav podle
+předchozích sekcí; aktuální `check` musí projít i na cíli. Přímý přenos
+neprovádí cutover původního moOde xinit ani kopírování jeho browser profilu.
+
+Pro ovládání z menu spusť na PC `appsteward tui`, stiskni `c` nebo vyber
+`connect`, zadej SSH cíl, cestu wrapperu (prázdná = automatické hledání) a
+absolutní cestu cílové instance. Hlavička pak označuje vzdálený stroj.
+Zvol `bootstrap remote wrapper`, pokud na cíli wrapper chybí či je starší,
+a potom `install: direct snapshot` nebo `update: direct snapshot`. Prázdná
+zdrojová cesta použije místní checkout nastavený klávesou `s`.
+
+Akce `agent: check once` a `agent: apply once` spouštějí vzdáleného agenta.
+U Git instance pracuje s jejím upstreamem. U přímo instalované instance
+hlásí `manual-source`; nový kód se posílá přímou aktualizací z PC.
+`disconnect` vrací místní správu. Tab přepíná na místní ladění `try-*`
+a zpět na připojenou vzdálenou instanci.
+
+Přenos vynechává Git metadata, lokální credentials, `.env`, ladicí data a
+běžné runtime/virtuální adresáře. Používá necommitnutý obsah zdrojů, ověřený
+snapshot ukládá do samostatné cílové verze a zachovává cílovou konfiguraci,
+přihlášení i rollback. Původní běžící kiosk nejprve zastav jeho launcherem;
+nový autostart aktivuj až po ověření nové instance.
