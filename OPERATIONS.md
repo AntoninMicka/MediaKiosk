@@ -687,3 +687,15 @@ Bez ostrého souboru čte generátor šablonu. AppSteward umí šablonu přímo
 použít pro nápovědu, TUI a ladění; pouhé prohlížení ostrý soubor nevytváří.
 Do zdrojových a instalačních balíčků se distribuuje šablona, místní ostrý
 soubor se vynechává.
+
+### Starší vzdálený AppSteward a chyba --bundle
+
+`unrecognized arguments: --bundle -` znamená, že cílový wrapper předchází
+podpoře přímých snapshotů. V připojeném TUI vyber `bootstrap remote wrapper`,
+po dokončení se vrať do menu a zopakuj přímou instalaci nebo aktualizaci.
+Po lokální aktualizaci správce znovu otevři TUI.
+
+AppSteward 0.2.0 ověřuje protokol přes read-only `capabilities` před odesláním
+archivu. Dokud cílový wrapper protokol nepotvrdí, přímé akce jsou blokované;
+Enter nabídne bootstrap. CLI vypíše konkrétní příkaz k obnově. Samotné
+obnovení wrapperu je třeba následovat zvolenou akcí pro aplikaci.
