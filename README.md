@@ -255,3 +255,9 @@ AppSteward vybírá Git verzi a uchovává konfiguraci, browser profil a logy uv
 instance; stávající `deploy/session.py` dál zajišťuje běh GUI a omezené restarty.
 Postup inicializace, migrace a napojení na moOde je v
 [OPERATIONS.md – AppSteward](OPERATIONS.md#správa-a-migrace-přes-appsteward).
+
+
+AppSteward kontrakt je verzovaný jako `deploy/appsteward.template.json`.
+Místní `deploy/appsteward.json` s hosty a cestami je ignorovaný Gitem;
+AppSteward jej při uložení prvního cíle vytvoří ze šablony. Distribuční
+balíčky obsahují šablonu.

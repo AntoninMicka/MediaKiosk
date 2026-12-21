@@ -13,6 +13,7 @@ archive=args.output/f'mediakiosk-{VERSION}.tar.gz'
 with tarfile.open(archive,'w:gz') as tar:
     for name in CONTENT:
         def filtered(info):
+            if Path(info.name).parts[-2:] == ('deploy','appsteward.json'):return None
             if '__pycache__' in Path(info.name).parts or info.name.endswith('.pyc'):return None
             info.uid=info.gid=0; info.uname=info.gname=''; return info
         tar.add(ROOT/name,arcname=f'mediakiosk-{VERSION}/{name}',filter=filtered)

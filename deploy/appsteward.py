@@ -8,18 +8,23 @@ from pathlib import Path
 import shlex
 import shutil
 import sys
+import tempfile
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 
 def manifest(repository, branch='main'):
+    registry = ROOT / 'deploy' / 'appsteward.json'
+    if not registry.is_file():registry = ROOT / 'deploy' / 'appsteward.template.json'
+    deployments = json.loads(registry.read_text()).get('deployments', {}) if registry.is_file() else {}
     helper = ['/usr/bin/python3', '{release}/deploy/appsteward.py']
     return {
         'schema': 1, 'id': 'mediakiosk', 'name': 'MediaKiosk',
         'description': 'Mediální kiosek pro místní displej a TV. Startuj z existující grafické relace.',
         'default_action': 'run',
         'source': {'repository': repository, 'branch': branch},
+        'deployments': deployments,
         'environment': {f'XDG_{key}_HOME': '{instance}/' + value for key, value in
                         [('CONFIG', 'config'), ('DATA', 'data'), ('STATE', 'state'), ('CACHE', 'cache')]},
         'commands': {
@@ -87,6 +92,7 @@ def main(argv=None):
     generate = sub.add_parser('manifest', help='Vypsat veřejný manifest do stdout.')
     generate.add_argument('--repository', required=True, help='Git zdroj dostupný z cílového stroje.')
     generate.add_argument('--branch', default='main')
+    generate.add_argument('--output', type=Path, help='Uložit manifest atomicky; zachová uložené cíle projektu.')
     make_launcher = sub.add_parser('launcher', help='Vytvořit stabilní launcher; nic neaktivuje.')
     make_launcher.add_argument('--wrapper', type=Path, required=True)
     make_launcher.add_argument('--instance', type=Path, required=True)
@@ -96,7 +102,15 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         if args.action == 'manifest':
-            print(json.dumps(manifest(args.repository, args.branch), ensure_ascii=False, indent=2))
+            text = json.dumps(manifest(args.repository, args.branch), ensure_ascii=False, indent=2) + '\n'
+            if args.output:
+                fd, temporary = tempfile.mkstemp(prefix='.manifest-', dir=args.output.parent)
+                try:
+                    with os.fdopen(fd, 'w', encoding='utf-8') as stream:stream.write(text)
+                    os.replace(temporary, args.output)
+                finally:
+                    Path(temporary).unlink(missing_ok=True)
+            else:print(text, end='')
         elif args.action == 'launcher':
             launcher(args.wrapper, args.instance, args.output)
         elif args.action == 'check':

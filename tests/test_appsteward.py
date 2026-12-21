@@ -25,6 +25,25 @@ session = module('kiosk_session_steward', 'session.py')
 
 
 class AppStewardTests(unittest.TestCase):
+    def test_template_is_portable_and_has_no_live_deployment_inventory(self):
+        template = json.loads((ROOT / 'deploy/appsteward.template.json').read_text())
+        self.assertEqual(template['source'], {'type': 'direct'})
+        self.assertEqual(template['deployments'], {})
+        self.assertNotIn('/home/', json.dumps(template))
+
+    def test_regeneration_preserves_deployments_when_writing_manifest_in_place(self):
+        with tempfile.TemporaryDirectory() as d:
+            deploy = Path(d) / 'deploy'; deploy.mkdir()
+            shutil.copy2(ROOT / 'deploy/appsteward.py', deploy / 'appsteward.py')
+            target = deploy / 'appsteward.json'
+            saved = {'other': {'host': 'user@other', 'instance': '/srv/other'}}
+            target.write_text(json.dumps({'deployments': saved}))
+            subprocess.run([sys.executable, str(deploy / 'appsteward.py'), 'manifest',
+                            '--repository', '/new/source', '--output', str(target)], check=True)
+            result = json.loads(target.read_text())
+            self.assertEqual(result['deployments'], saved)
+            self.assertEqual(result['source']['repository'], '/new/source')
+
     def test_instance_runtime_is_stable_across_releases_and_separate_from_legacy(self):
         with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, {'XDG_RUNTIME_DIR': d}):
             with patch.dict(os.environ, {'APP_INSTANCE': d + '/one', 'APP_RELEASE': '/old'}):
@@ -94,7 +113,7 @@ class WrapperInteroperabilityTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix='kiosk steward ') as d:
             root = Path(d); source = root / 'source'; source.mkdir()
             for name in ('mediakiosk', 'config', 'deploy'):
-                shutil.copytree(ROOT / name, source / name, ignore=shutil.ignore_patterns('__pycache__'))
+                shutil.copytree(ROOT / name, source / name, ignore=shutil.ignore_patterns('__pycache__','appsteward.json'))
             shutil.copy2(ROOT / 'main.py', source / 'main.py')
             def git(*args):
                 return subprocess.run(['git', *args], cwd=source, check=True, capture_output=True)

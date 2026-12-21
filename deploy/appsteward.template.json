@@ -5,8 +5,7 @@
   "description": "Mediální kiosek pro místní displej a TV. Startuj z existující grafické relace.",
   "default_action": "run",
   "source": {
-    "repository": "/home/antonin/Projects/MediaKiosk",
-    "branch": "main"
+    "type": "direct"
   },
   "environment": {
     "XDG_CONFIG_HOME": "{instance}/config",
@@ -68,5 +67,6 @@
     "mode": "manual",
     "start_hour": 3,
     "end_hour": 5
-  }
+  },
+  "deployments": {}
 }

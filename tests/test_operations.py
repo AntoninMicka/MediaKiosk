@@ -56,6 +56,8 @@ class DeploymentTests(unittest.TestCase):
             desktop=Path(d)/'config/autostart/mediakiosk.desktop'
             self.assertIn('Exec="'+str(prefix/'bin/mediakiosk')+'"',desktop.read_text())
             self.assertTrue((prefix/'lib/mediakiosk/main.py').exists())
+            self.assertTrue((prefix/'lib/mediakiosk/deploy/appsteward.template.json').exists())
+            self.assertFalse((prefix/'lib/mediakiosk/deploy/appsteward.json').exists())
             run('uninstall')
             self.assertEqual(browser.read_text(),'session')
             self.assertEqual(cfg.read_text(),'keep data'); self.assertFalse(desktop.exists())

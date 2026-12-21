@@ -39,7 +39,7 @@ def install(prefix):
     try:
         for name in CONTENT:
             src = ROOT/name
-            if src.is_dir():shutil.copytree(src,staging/name,ignore=shutil.ignore_patterns('__pycache__','*.pyc'))
+            if src.is_dir():shutil.copytree(src,staging/name,ignore=shutil.ignore_patterns('__pycache__','*.pyc','appsteward.json'))
             else:shutil.copy2(src,staging/name)
         (staging/'.mediakiosk-install.json').write_text(json.dumps({'version':VERSION,'prefix':str(prefix)})+'\n')
         if backup.exists():raise ValueError('Existuje záloha nedokončené aktualizace: '+str(backup))

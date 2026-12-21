@@ -636,3 +636,53 @@ běžné runtime/virtuální adresáře. Používá necommitnutý obsah zdrojů,
 snapshot ukládá do samostatné cílové verze a zachovává cílovou konfiguraci,
 přihlášení i rollback. Původní běžící kiosk nejprve zastav jeho launcherem;
 nový autostart aktivuj až po ověření nové instance.
+
+### Místní manifest, uložené cíle a původní instalační cesta
+
+Verzovaný `deploy/appsteward.template.json` je přenositelná šablona bez
+skutečných hostů a místních cest. Ostrý `deploy/appsteward.json` je ignorovaný
+Gitem a uchovává místní `deployments`. V tomto checkoutu byl zachován
+existující cíl `moode` s původní instalační cestou a launcherem podle
+starého instalátoru; v novém klonu je registr prázdný.
+
+Pro známý místní cíl lze použít:
+
+```sh
+appsteward targets
+appsteward --target moode status
+appsteward --target moode install --direct .
+appsteward --target moode update --direct .
+```
+
+Původní instalátor používá `PREFIX/lib/mediakiosk` a `PREFIX/bin/mediakiosk`,
+výchozí prefix je `~/.local`. Konkrétní host a absolutní cesty patří pouze
+do ostrého manifestu. Záznam `legacy: true` eviduje převzetí cesty podle
+původního instalátoru; nedokládá dokončenou migraci. Při vlastním prefixu
+oprav místní záznam podle cílové instalace.
+
+Při jediné instalaci na hostu doplní cesty i `appsteward --host UŽIVATEL@STROJ status`.
+V TUI vyber uložené `connect: JMÉNO`, nebo `connect` pro nové připojení.
+Úspěšná nová připojení a změny cílové instance se ukládají do ostrého
+manifestu; při prvním zápisu se vytvoří ze šablony. Přímá instalace ukládá
+adresu zvoleného cíle i při neúspěšném nasazení. Skutečně vybranou verzi
+ověřuj samostatně přes `status` na cíli.
+
+Zápis cesty ani instalace samostatného kandidáta nemění původní launcher
+či moOde xinit. Konfiguraci a browser profil původní instalace přenes až
+podle migračního postupu; její přihlášení jsou nadále v původních XDG cestách.
+Nové spuštění a cutover vyžadují zvláštní ověření.
+
+Při regeneraci ostrého manifestu použij výstupní přepínač, aby zůstaly
+zachované uložené cíle:
+
+```sh
+/usr/bin/python3 deploy/appsteward.py manifest \
+  --repository "$PWD" --output deploy/appsteward.json
+```
+
+Přesměrování stdout do stejného souboru by ho vyprázdnilo ještě před čtením
+uložených cílů. `--output` načte původní cíle a potom manifest atomicky vymění.
+Bez ostrého souboru čte generátor šablonu. AppSteward umí šablonu přímo
+použít pro nápovědu, TUI a ladění; pouhé prohlížení ostrý soubor nevytváří.
+Do zdrojových a instalačních balíčků se distribuuje šablona, místní ostrý
+soubor se vynechává.

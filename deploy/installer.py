@@ -47,7 +47,7 @@ def main(argv=None):
         data = io.BytesIO()
         with tarfile.open(fileobj=data, mode='w:gz') as archive:
             for name in CONTENT:
-                archive.add(ROOT/name, arcname=name, filter=lambda info: None if '__pycache__' in Path(info.name).parts else info)
+                archive.add(ROOT/name, arcname=name, filter=lambda info: None if '__pycache__' in Path(info.name).parts or Path(info.name).parts[-2:] == ('deploy','appsteward.json') else info)
         command = ('set -eu; work=$(mktemp -d); trap \'rm -rf -- "$work"\' EXIT HUP INT TERM; '
                    'tar -xzf - -C "$work"; /usr/bin/python3 "$work/deploy/installer.py" --skip-deps --defer-boot-refresh '+shlex.join([o for o in options if o != '--skip-deps']))
         subprocess.run(ssh+[command], input=data.getvalue(), check=True)
