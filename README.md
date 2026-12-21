@@ -246,3 +246,12 @@ pozici používané touchpadem. Zobrazí se při prvním použití touchpadu; p�
 aplikace nebo návratu z TV se skryje. Omezení touchpadu pro externí aplikace
 zůstává v platnosti. Zobrazení nad videem a doručení kliknutí je třeba ověřit
 na cílovém X11 zařízení.
+
+## Správa přes AppSteward
+
+MediaKiosk poskytuje vlastní integrační kontrakt v `deploy/appsteward.py`:
+manifest, kontrolu instalace bez GUI, kontrolu nečinnosti a katalog aplikací.
+AppSteward vybírá Git verzi a uchovává konfiguraci, browser profil a logy uvnitř
+instance; stávající `deploy/session.py` dál zajišťuje běh GUI a omezené restarty.
+Postup inicializace, migrace a napojení na moOde je v
+[OPERATIONS.md – AppSteward](OPERATIONS.md#správa-a-migrace-přes-appsteward).

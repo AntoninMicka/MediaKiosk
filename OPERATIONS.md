@@ -411,3 +411,138 @@ Touchpad pamatuje vlastní pozici na ověřeném TV okně. Fyzický dotyk na mal
 Multimediální panel pro vestavěné weby už nespoléhá na přijetí systémových media kláves. Prohledá stránku i její podřízené rámce, vybere připravené médium s prioritou aktivního přehrávání a ovládá běžné HTML video/audio API. Play/Pause čeká na výsledek play(), Stop pozastaví a vrátí na začátek dostupného rozsahu, posun je ±10 s v rozsahu seekable. Chyba či nepotvrzený příkaz se zobrazí ve stavu ovladače. Další/předchozí využívá dostupné ovládací prvky YouTube; nepodporované přepnutí titulu v jiné službě se neoznačuje jako úspěch. Externí aplikace dál dostávají mediální KEY_* události.
 
 Procházení rámců používá [QWebEngineFrame od Qt 6.8](https://doc.qt.io/qt-6.8/qwebengineframe.html), tedy i cílovou instalaci 6.8.2. Příkazy se posílají jen ručně pro právě vybranou aplikaci na TV; odložený příkaz se při změně aplikace nepředá staré stránce. Nezjišťují se klíče DRM ani obsah streamu. Fyzické ověření na YouTube/HBO je stále potřeba po aktualizaci.
+
+## Správa a migrace přes AppSteward
+
+Integrační příkazy jsou součástí MediaKiosku v `deploy/appsteward.py`.
+AppSteward se instaluje samostatně ze svého projektu; integrace jej nestahuje
+ani nekopíruje jeho implementaci. Existující instalátor lze dál použít pro
+původní způsob nasazení. Manifest AppStewardu nevolá tento instalátor ani sudo:
+systémové balíčky a oprávnění pro uinput, enkodér, CEC, napájení a Widevine
+připrav podle příslušných sekcí tohoto dokumentu před instalací instance.
+
+V checkoutu MediaKiosku vygeneruj veřejný manifest. `--repository` je Git zdroj
+**dostupný z cílového stroje**; místní cesta funguje pouze na stroji, kde existuje.
+Nasazuje se commitnutý obsah zvolené větve, nikoli necommitnuté změny checkoutu.
+Projekt zatím nemá nakonfigurovaný Git remote, proto zde není vymyšlená URL:
+
+```sh
+/usr/bin/python3 deploy/appsteward.py manifest \
+  --repository "$PWD" --branch main > /tmp/mediakiosk-application.json
+
+appsteward --instance "$HOME/apps/mediakiosk" init /tmp/mediakiosk-application.json
+appsteward --instance "$HOME/apps/mediakiosk" help
+appsteward --instance "$HOME/apps/mediakiosk" install
+appsteward --instance "$HOME/apps/mediakiosk" action catalog
+```
+
+Pro vzdálenou instalaci použij stejný manifest se zdrojem dostupným z cíle
+s přepínači AppStewardu `--host UŽIVATEL@STROJ`, `--remote-wrapper ABSOLUTNÍ_CESTA`
+a `--instance ABSOLUTNÍ_CESTA_NA_CÍLI`. Credentials případného soukromého Git
+zdroje nastav u dané instance podle dokumentace AppStewardu. Profil MediaKiosku
+nedeklaruje nepoužívané MQTT/HA tokeny; přihlášení do webových služeb zůstávají
+v lokálním browser profilu.
+
+Instance používá:
+
+- `config/mediakiosk/config.json`: nastavení;
+- `data/mediakiosk/browser/`: přihlášení a browser profil;
+- `state/mediakiosk/session.log`: rotované logy supervisoru;
+- `releases/`: oddělené checkouty spravované AppStewardem.
+
+Při migraci nejprve zastav původní kiosk jeho původním launcherem a ověř
+`--status`. Potom **zkopíruj** původní konfiguraci a profil do nové instance.
+Například při výchozích XDG cestách a dosud prázdné instanci:
+
+```sh
+mkdir -p "$HOME/apps/mediakiosk/config/mediakiosk" "$HOME/apps/mediakiosk/data/mediakiosk"
+cp -a "$HOME/.config/mediakiosk/config.json" "$HOME/apps/mediakiosk/config/mediakiosk/"
+cp -a "$HOME/.local/share/mediakiosk/browser" "$HOME/apps/mediakiosk/data/mediakiosk/"
+```
+
+Pokud zdroj neexistuje, kopírování příslušné části vynech; nové nastavení vychází
+z defaults. Existující cílová data nepřepisuj bez posouzení. Původní instalaci,
+profil i konfiguraci ponech pro návrat. Externí prohlížeče mohou mít vlastní
+profil mimo XDG adresáře; jejich argumenty v konfiguraci se automaticky nemění.
+
+Po kopírování zkontroluj nastavení a spusť z existující grafické relace:
+
+```sh
+appsteward --instance "$HOME/apps/mediakiosk" action diagnostics
+appsteward --instance "$HOME/apps/mediakiosk" run -- --windowed
+# Pro kiosk fullscreen vynech --windowed.
+```
+
+`check`/`diagnostics` načtou konfiguraci, importují Qt Widgets, Qt WebEngine a
+evdev, zkontrolují potřebné příkazy včetně `xset` a syntaxi Pythonu. Nevytvářejí
+QApplication, neotvírají browser profil a nepotvrzují živé přehrávání, DRM,
+ALSA zařízení ani uinput oprávnění. Chybějící závislost odmítne kandidátní
+instalaci. Není tím potvrzena funkčnost zařízení.
+
+Start, stav a zastavení používají stejný supervisor jako původní launcher:
+
+```sh
+appsteward --instance "$HOME/apps/mediakiosk" status
+appsteward --instance "$HOME/apps/mediakiosk" app-status
+appsteward --instance "$HOME/apps/mediakiosk" stop
+```
+
+`status` ukazuje stav instalace AppStewardu, `app-status` stav běžící relace.
+`stop` je asynchronní požadavek; před aktualizací počkej, až `app-status` vypíše
+`Neběží.` a původní `run` skončí. Runtime zámek má při `APP_INSTANCE` samostatné
+jméno odvozené od absolutní cesty instance, nezávislé na revizi. Ovládání proto
+musí používat stejnou instanci a stejné `XDG_RUNTIME_DIR` jako její grafická
+relace. Původní launcher mimo AppSteward tuto instanci neovládá. Dvě instance
+nespouštěj současně na stejných fyzických displejích a browser datech.
+
+Aktualizace jsou ve výchozím stavu ruční:
+
+```sh
+appsteward --instance "$HOME/apps/mediakiosk" check-update
+# Po zastavení dané instance:
+appsteward --instance "$HOME/apps/mediakiosk" agent --once --apply
+appsteward --instance "$HOME/apps/mediakiosk" rollback
+```
+
+Agent ani rollback nepřerušují běžící kiosk. Vedle zámku AppStewardu používají
+kontrolu nečinnosti supervisoru; nečitelný či neplatný stav nepovolí přepnutí.
+Po změně verze je nutný nový start. Trvale běžící kiosk neaktualizuje samotné
+zapnutí timeru. Rollback mění kód, nikoli sdílená data a přihlášení.
+
+Pro autostart vytvoř stabilní launcher mimo `releases/`. Přepínání verzí pak
+nevyžaduje změnu jeho cesty:
+
+```sh
+/usr/bin/python3 deploy/appsteward.py launcher \
+  --wrapper "$HOME/.local/bin/appsteward" \
+  --instance "$HOME/apps/mediakiosk" \
+  --output "$HOME/.local/bin/mediakiosk-appsteward"
+```
+
+Generátor odmítne existující výstup a nic neaktivuje. Na desktopu po ověření
+změň `Exec` ve svém MediaKiosk autostartu na absolutní cestu tohoto launcheru;
+nezapínej současně původní autostart. Na moOde bez desktopu použij tento
+launcher jako `--launcher` při přípravě nového profilu přes `deploy/moode.py`
+podle sekce „moOde bez desktopu“. Původní `.xinitrc`, příprava displejů a
+Chromium fallback zůstávají součástí tohoto postupu. Pokud už je drop-in
+aktivní, použij uložený a zkontrolovaný původní snímek služby: generátor
+nepřijímá jako výchozí profil již nahrazený xinit klient.
+
+Nový profil nejprve porovnej; aktivuj jej až po ověření displejů, zvuku, TV,
+touchpadu, viditelnosti kurzoru, blokování spořiče a zachování přihlášení.
+U moOde `stop` vrátí klienta do původního Chromium; nový start kiosku poté
+vyžaduje restart místní zobrazovací relace podle existujícího postupu.
+Návrat k původní instalaci znamená obnovení předchozího zkontrolovaného
+profilu/autostartu a start původního launcheru; novou instanci nemaž.
+
+Lokální test interoperability lze spustit s cestou ke zdrojům AppStewardu:
+
+```sh
+APPSTEWARD_TEST_PROGRAM=/cesta/AppSteward/appsteward.py \
+  /usr/bin/python3 -m unittest discover -s tests -p test_appsteward.py -v
+```
+
+Test používá dočasný Git repozitář a instanci. Kontrola GUI závislostí má
+samostatné testy s náhradami importů/nástrojů; test životního cyklu wrapperu
+používá kontrolu konfigurace, aby nevyžadoval skutečný GUI/input stack.
+Nejde o migraci ani akceptaci provozního zařízení.

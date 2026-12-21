@@ -3,6 +3,7 @@
 import argparse
 import collections
 import fcntl
+import hashlib
 import logging
 from logging.handlers import RotatingFileHandler
 import os
@@ -31,10 +32,15 @@ def state_dir():
 
 def runtime_dir():
     base = os.environ.get('XDG_RUNTIME_DIR')
-    return private_dir((Path(base) if base else state_dir())/'mediakiosk-session')
+    name = 'mediakiosk-session'
+    instance = os.environ.get('APP_INSTANCE')
+    if instance:
+        identity = str(Path(instance).resolve()).encode()
+        name += '-' + hashlib.sha256(identity).hexdigest()[:20]
+    return private_dir((Path(base) if base else state_dir())/name)
 
 
-def control(action):
+def control(action, strict=False):
     directory = runtime_dir()
     try:
         with (directory/'session.lock').open('r') as lock:
@@ -43,12 +49,17 @@ def control(action):
                 return 'Neběží.'
             except BlockingIOError:
                 token=lock.read().strip()
-                if len(token)!=32 or any(c not in '0123456789abcdef' for c in token):return 'Neběží.'
+                if len(token)!=32 or any(c not in '0123456789abcdef' for c in token):
+                    if strict:raise RuntimeError('Neplatný stav zámku relace.')
+                    return 'Neběží.'
                 if action=='stop':
                     (directory/('stop-'+token)).touch(mode=0o600)
                     return 'Ukončuji.'
                 return 'Běží.'
-    except OSError:return 'Neběží.'
+    except FileNotFoundError:return 'Neběží.'
+    except OSError:
+        if strict:raise
+        return 'Neběží.'
 
 
 def drain_output(output, logger):

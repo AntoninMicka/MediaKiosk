@@ -1,0 +1,126 @@
+"""AppSteward contract tests; optional wrapper interoperability uses a local Git source."""
+import importlib.util
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def module(name, file):
+    spec = importlib.util.spec_from_file_location(name, ROOT / 'deploy' / file)
+    result = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(result)
+    return result
+
+
+integration = module('kiosk_steward', 'appsteward.py')
+session = module('kiosk_session_steward', 'session.py')
+
+
+class AppStewardTests(unittest.TestCase):
+    def test_instance_runtime_is_stable_across_releases_and_separate_from_legacy(self):
+        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, {'XDG_RUNTIME_DIR': d}):
+            with patch.dict(os.environ, {'APP_INSTANCE': d + '/one', 'APP_RELEASE': '/old'}):
+                first = session.runtime_dir()
+            with patch.dict(os.environ, {'APP_INSTANCE': d + '/one', 'APP_RELEASE': '/new'}):
+                self.assertEqual(session.runtime_dir(), first)
+            with patch.dict(os.environ, {'APP_INSTANCE': d + '/two'}):
+                self.assertNotEqual(session.runtime_dir(), first)
+            with patch.dict(os.environ, {'APP_INSTANCE': ''}):
+                self.assertEqual(session.runtime_dir(), Path(d) / 'mediakiosk-session')
+
+    def test_idle_does_not_treat_permission_errors_as_safe(self):
+        with tempfile.TemporaryDirectory() as d, patch.object(session, 'runtime_dir', return_value=Path(d)), patch.object(Path, 'open', side_effect=PermissionError('denied')):
+            with self.assertRaises(PermissionError):
+                session.control('status', strict=True)
+        with patch.dict(sys.modules, {'session': session}), patch.object(session, 'control', side_effect=PermissionError('denied')):
+            self.assertEqual(integration.main(['idle']), 2)
+
+    def test_idle_detects_a_live_supervisor_in_same_instance_only(self):
+        import fcntl
+        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, {'XDG_RUNTIME_DIR': d, 'APP_INSTANCE': d + '/one'}):
+            directory = session.runtime_dir()
+            with (directory / 'session.lock').open('w') as lock:
+                lock.write('a' * 32); lock.flush()
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                env = dict(os.environ)
+                result = subprocess.run([sys.executable, str(ROOT / 'deploy/appsteward.py'), 'idle'], env=env)
+                self.assertEqual(result.returncode, 1)
+                env['APP_INSTANCE'] = d + '/two'
+                result = subprocess.run([sys.executable, str(ROOT / 'deploy/appsteward.py'), 'idle'], env=env)
+                self.assertEqual(result.returncode, 0)
+
+    def test_check_dependencies_without_starting_gui_or_changing_config(self):
+        from mediakiosk.config import load
+        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, {'XDG_CONFIG_HOME': d}):
+            with patch.object(integration.importlib, 'import_module'), patch.object(integration.shutil, 'which', return_value='/test/tool'):
+                self.assertEqual(integration.check(), 0)
+            self.assertEqual(list(Path(d).iterdir()), [])
+            with patch.object(integration.importlib, 'import_module'), patch.object(integration.shutil, 'which', return_value=None):
+                with self.assertRaisesRegex(ValueError, 'xset'):
+                    integration.check()
+            cfg = load(); cfg['audio']['maxVolume'] = 999
+            config = Path(d) / 'mediakiosk/config.json'; config.parent.mkdir(); config.write_text(json.dumps(cfg))
+            before = config.read_bytes()
+            self.assertEqual(integration.main(['check']), 2)
+            self.assertEqual(config.read_bytes(), before)
+
+    def test_launcher_quotes_paths_preserves_arguments_and_refuses_overwrite(self):
+        with tempfile.TemporaryDirectory(prefix='steward kiosk ') as d:
+            root = Path(d)
+            wrapper = root / 'wrapper'; output = root / 'launcher'
+            args_file = root / 'args.json'
+            wrapper.write_text('#!' + sys.executable + '\nimport json,sys\nfrom pathlib import Path\nPath(' + repr(str(args_file)) + ').write_text(json.dumps(sys.argv[1:]))\n')
+            wrapper.chmod(0o700)
+            instance = root / 'instance $literal'
+            integration.launcher(wrapper, instance, output)
+            subprocess.run([str(output), '--windowed', 'literal $(echo nope)'], check=True)
+            self.assertEqual(json.loads(args_file.read_text()), ['--instance', str(instance), 'run', '--', '--windowed', 'literal $(echo nope)'])
+            with self.assertRaises(FileExistsError):
+                integration.launcher(wrapper, instance, output)
+
+
+@unittest.skipUnless(os.environ.get('APPSTEWARD_TEST_PROGRAM'), 'Set APPSTEWARD_TEST_PROGRAM to test local wrapper interoperability')
+class WrapperInteroperabilityTests(unittest.TestCase):
+    def test_init_install_catalog_update_and_rollback_preserve_instance_data(self):
+        wrapper = Path(os.environ['APPSTEWARD_TEST_PROGRAM']).resolve()
+        with tempfile.TemporaryDirectory(prefix='kiosk steward ') as d:
+            root = Path(d); source = root / 'source'; source.mkdir()
+            for name in ('mediakiosk', 'config', 'deploy'):
+                shutil.copytree(ROOT / name, source / name, ignore=shutil.ignore_patterns('__pycache__'))
+            shutil.copy2(ROOT / 'main.py', source / 'main.py')
+            def git(*args):
+                return subprocess.run(['git', *args], cwd=source, check=True, capture_output=True)
+            git('init', '-b', 'main'); git('config', 'user.name', 'Test'); git('config', 'user.email', 'test@example.invalid')
+            git('add', '.'); git('commit', '-m', 'Initial candidate')
+            spec = integration.manifest(str(source))
+            # This host need not have GUI/input dependencies. The real check is
+            # tested above; this check exercises config loading across releases.
+            spec['commands']['check'] = [sys.executable, '-c', 'from mediakiosk.config import load; load()']
+            manifest = root / 'manifest.json'; manifest.write_text(json.dumps(spec))
+            instance = root / 'instance'
+            env = dict(os.environ, XDG_RUNTIME_DIR=str(root / 'runtime'))
+            def steward(*args):
+                return subprocess.run([sys.executable, str(wrapper), '--instance', str(instance), *args],
+                                      env=env, capture_output=True, text=True, check=True, timeout=30)
+            steward('init', str(manifest)); steward('install')
+            self.assertTrue(json.loads(steward('action', 'catalog').stdout))
+            self.assertIn('Neběží.', steward('app-status').stdout)
+            from mediakiosk.config import load
+            config = instance / 'config/mediakiosk/config.json'; config.parent.mkdir(); config.write_text(json.dumps(load('/nonexistent/kiosk.json')))
+            cookies = instance / 'data/mediakiosk/browser/cookies'; cookies.parent.mkdir(parents=True); cookies.write_text('keep-login')
+            initial = json.loads((instance / 'state/installed.json').read_text())['current']
+            (source / 'revision.txt').write_text('second'); git('add', '.'); git('commit', '-m', 'Second candidate')
+            steward('agent', '--once', '--apply')
+            self.assertNotEqual(json.loads((instance / 'state/installed.json').read_text())['current'], initial)
+            steward('rollback')
+            self.assertEqual(json.loads((instance / 'state/installed.json').read_text())['current'], initial)
+            self.assertEqual(cookies.read_text(), 'keep-login')
+            self.assertEqual(json.loads(config.read_text())['version'], 1)
