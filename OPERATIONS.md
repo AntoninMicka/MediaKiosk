@@ -546,3 +546,36 @@ Test používá dočasný Git repozitář a instanci. Kontrola GUI závislostí 
 samostatné testy s náhradami importů/nástrojů; test životního cyklu wrapperu
 používá kontrolu konfigurace, aby nevyžadoval skutečný GUI/input stack.
 Nejde o migraci ani akceptaci provozního zařízení.
+
+### Ladění přes AppSteward bez instalace
+
+Z kořene checkoutu lze se současným AppStewardem spustit přímo pracovní verzi:
+
+```sh
+appsteward try-help
+appsteward try-check
+appsteward try-action catalog
+appsteward try-run -- --windowed
+# V dalším terminálu ve stejném checkoutu:
+appsteward try-status
+appsteward try-stop
+```
+
+Tyto generické akce čtou `deploy/appsteward.json` a používají i necommitnuté
+změny. Nepotřebují `install`; systémové závislosti a grafická relace jsou dál
+nutné. Vlastní ladicí konfigurace a profil jsou v
+`.appsteward/try/config/mediakiosk/` a `.appsteward/try/data/mediakiosk/browser/`,
+logy v `.appsteward/try/state/mediakiosk/`. Tento adresář Git ignoruje.
+Původní přihlášení ani nastavení se do něj automaticky nekopírují.
+
+Jiný checkout a jiná ladicí data se zadávají například takto:
+
+```sh
+appsteward --source /cesta/MediaKiosk --instance /tmp/mediakiosk-debug try-run -- --windowed
+```
+
+Stejné `--source`, `--instance` a `XDG_RUNTIME_DIR` použij i pro `try-status`
+a `try-stop`. `try-run` zachovává supervisor, jeho omezené restarty a řádné
+ukončení GUI. Instalovanou verzi a její runtime zámek nepřepíná. Nepouštěj
+současně dva kiosky ovládající stejné fyzické výstupy. Nabídku generických
+akcí a akcí manifestu zobrazí `appsteward try-list`.
