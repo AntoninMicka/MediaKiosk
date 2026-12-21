@@ -60,6 +60,81 @@
         "{release}/deploy/appsteward.py",
         "check"
       ]
+    },
+    "system-status": {
+      "description": "Systémový inventář bez změn a bez sudo; nečitelný stav zůstává neověřený.",
+      "command": [
+        "/usr/bin/python3",
+        "{release}/deploy/system.py",
+        "status"
+      ]
+    },
+    "system-setup": {
+      "description": "Závislosti/DRM, uinput, napájení, kurzor a splash podle výslovných přepínačů. --help / --dry-run.",
+      "command": [
+        "/usr/bin/python3",
+        "{release}/deploy/system.py",
+        "setup"
+      ],
+      "requires_stopped": true,
+      "terminal": true,
+      "timeout": 3600
+    },
+    "system-refresh": {
+      "description": "Obnovit již zapnuté napájení a boot splash po aktualizaci. --dry-run vypíše plán.",
+      "command": [
+        "/usr/bin/python3",
+        "{release}/deploy/system.py",
+        "refresh"
+      ],
+      "requires_stopped": true,
+      "terminal": true,
+      "timeout": 3600
+    },
+    "system-restore": {
+      "description": "Vrátit jednu funkci: power, cursor nebo boot-splash. Nevrací kód ani aplikační data.",
+      "command": [
+        "/usr/bin/python3",
+        "{release}/deploy/system.py",
+        "restore"
+      ],
+      "requires_stopped": true,
+      "terminal": true,
+      "timeout": 3600
+    },
+    "make-launcher": {
+      "description": "Připravit stabilní launcher pro danou instanci; vyžaduje --wrapper, --instance, --output.",
+      "command": [
+        "/usr/bin/python3",
+        "{release}/deploy/appsteward.py",
+        "launcher"
+      ]
+    },
+    "moode-profile": {
+      "description": "Připravit nový xinit profil; --help vypíše vstupy. Nic neaktivuje.",
+      "command": [
+        "/usr/bin/python3",
+        "{release}/deploy/moode.py"
+      ]
+    },
+    "reboot-schedule": {
+      "description": "Výslovně naplánovat restart zařízení za minutu.",
+      "command": [
+        "sudo",
+        "shutdown",
+        "-r",
+        "+1"
+      ],
+      "terminal": true
+    },
+    "reboot-cancel": {
+      "description": "Zrušit naplánované vypnutí/restart přes shutdown -c.",
+      "command": [
+        "sudo",
+        "shutdown",
+        "-c"
+      ],
+      "terminal": true
     }
   },
   "credentials": {},

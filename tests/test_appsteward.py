@@ -30,6 +30,12 @@ class AppStewardTests(unittest.TestCase):
         self.assertEqual(template['source'], {'type': 'direct'})
         self.assertEqual(template['deployments'], {})
         self.assertNotIn('/home/', json.dumps(template))
+        generated = integration.manifest('/example/repository')
+        self.assertEqual(generated['actions'], template['actions'])
+        for name in ('system-setup', 'system-refresh', 'system-restore'):
+            self.assertTrue(template['actions'][name]['terminal'])
+            self.assertTrue(template['actions'][name]['requires_stopped'])
+            self.assertEqual(template['actions'][name]['timeout'], 3600)
 
     def test_regeneration_preserves_deployments_when_writing_manifest_in_place(self):
         with tempfile.TemporaryDirectory() as d:
@@ -131,6 +137,10 @@ class WrapperInteroperabilityTests(unittest.TestCase):
                                       env=env, capture_output=True, text=True, check=True, timeout=30)
             steward('init', str(manifest)); steward('install')
             self.assertTrue(json.loads(steward('action', 'catalog').stdout))
+            status = json.loads(steward('action', 'system-status').stdout)
+            self.assertIn('uinput', status)
+            planned = json.loads(steward('action', 'system-setup', '--', '--input-controls', '--dry-run').stdout)
+            self.assertEqual(Path(planned[0][1]).name, 'setup-input.sh')
             self.assertIn('Neběží.', steward('app-status').stdout)
             from mediakiosk.config import load
             config = instance / 'config/mediakiosk/config.json'; config.parent.mkdir(); config.write_text(json.dumps(load('/nonexistent/kiosk.json')))

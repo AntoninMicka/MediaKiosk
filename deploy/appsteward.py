@@ -14,6 +14,40 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 
+def system_actions():
+    helper = ['/usr/bin/python3', '{release}/deploy/system.py']
+    actions = {
+        'system-status': {
+            'description': 'Systémový inventář bez změn a bez sudo; nečitelný stav zůstává neověřený.',
+            'command': [*helper, 'status'],
+        },
+    }
+    for name, description in (
+        ('setup', 'Závislosti/DRM, uinput, napájení, kurzor a splash podle výslovných přepínačů. --help / --dry-run.'),
+        ('refresh', 'Obnovit již zapnuté napájení a boot splash po aktualizaci. --dry-run vypíše plán.'),
+        ('restore', 'Vrátit jednu funkci: power, cursor nebo boot-splash. Nevrací kód ani aplikační data.'),
+    ):
+        actions['system-' + name] = {
+            'description': description, 'command': [*helper, name],
+            'requires_stopped': True, 'terminal': True, 'timeout': 3600,
+        }
+    actions['make-launcher'] = {
+        'description': 'Připravit stabilní launcher pro danou instanci; vyžaduje --wrapper, --instance, --output.',
+        'command': ['/usr/bin/python3', '{release}/deploy/appsteward.py', 'launcher'],
+    }
+    actions['moode-profile'] = {
+        'description': 'Připravit nový xinit profil; --help vypíše vstupy. Nic neaktivuje.',
+        'command': ['/usr/bin/python3', '{release}/deploy/moode.py'],
+    }
+    for name, command, description in (
+        ('reboot-schedule', ['-r', '+1'], 'Výslovně naplánovat restart zařízení za minutu.'),
+        ('reboot-cancel', ['-c'], 'Zrušit naplánované vypnutí/restart přes shutdown -c.'),
+    ):
+        actions[name] = {'description': description,
+                         'command': ['sudo', 'shutdown', *command], 'terminal': True}
+    return actions
+
+
 def manifest(repository, branch='main'):
     registry = ROOT / 'deploy' / 'appsteward.json'
     if not registry.is_file():registry = ROOT / 'deploy' / 'appsteward.template.json'
@@ -39,6 +73,7 @@ def manifest(repository, branch='main'):
                         'command': [*helper, 'catalog']},
             'diagnostics': {'description': 'Kontrola konfigurace, knihoven a nástrojů bez spuštění GUI.',
                             'command': [*helper, 'check']},
+            **system_actions(),
         },
         'credentials': {},
         'updates': {'mode': 'manual', 'start_hour': 3, 'end_hour': 5},

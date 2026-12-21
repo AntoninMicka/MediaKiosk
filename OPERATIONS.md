@@ -414,6 +414,98 @@ Procházení rámců používá [QWebEngineFrame od Qt 6.8](https://doc.qt.io/qt
 
 ## Správa a migrace přes AppSteward
 
+### Systémové funkce při převodu
+
+Manifest obsahuje také systémové akce. `system-status` vypíše inventář
+uinput, pravidel, skupin aktuálního procesu, nástrojů, xinit/kurzor a
+Plymouth souborů. Nepoužívá sudo, nevypisuje obsah konfigurace ani záloh.
+Nečitelný stav hlásí jako `unknown`; přítomnost pravidla nepotvrzuje
+účinná oprávnění nebo fyzickou funkci. Skupiny SSH procesu nemusejí být
+stejné jako skupiny běžící grafické služby.
+
+```sh
+appsteward --instance "$HOME/apps/mediakiosk" action system-status
+appsteward --instance "$HOME/apps/mediakiosk" action system-setup -- \
+  --dependencies --with-drm --input-controls --power-controls --show-cursor --boot-splash --dry-run
+```
+
+Po kontrole plánu vynech `--dry-run` a ponech pouze požadované přepínače.
+Žádný výběr znamená chybu; samotné `check`, instalace kandidáta ani agent
+tyto systémové změny automaticky neprovádějí. Systémové akce spouštěj pod
+kiosk účtem, nikoli přes sudo před celým AppStewardem. Pomocné skripty si
+vyžádají zvýšení oprávnění pro jednotlivé kroky.
+
+Na čistém stroji připrav závislosti před instalací kandidáta ze zdrojového
+checkoutu dostupného na tom stroji:
+
+```sh
+appsteward --source /cesta/MediaKiosk try-action system-setup -- --dependencies
+```
+
+`system-setup` používá stejné balíčky a helpery jako původní instalátor,
+ale nekopíruje další aplikaci do legacy prefixu ani nezapíná XDG autostart.
+DRM znamená instalaci distribučního Widevine a ověření nativní knihovny,
+nikoli potvrzení přehrávání služby. CEC nástroje poskytuje `v4l-utils`;
+oprávnění konkrétního CEC adaptéru a konfigurace ALSA/displejů zůstávají
+předmětem cílového ověření. Uinput vyžaduje novou grafickou relaci kvůli
+skupinám, změna kurzoru restart X, splash nový boot. Akce žádný restart
+neprovádí. Pravidla enkodéru zůstávají cílenou ruční přípravou podle
+skutečného zařízení; nevytváří se plošný přístup k `/dev/input`.
+
+Po aktualizaci kódu a před dalším spuštěním výslovně proveď:
+
+```sh
+appsteward --instance "$HOME/apps/mediakiosk" action system-refresh -- --dry-run
+# Po kontrole:
+appsteward --instance "$HOME/apps/mediakiosk" action system-refresh
+```
+
+Tato fáze zachovává chování původního instalátoru: obnoví pouze již
+zapnuté napájení a boot splash, nezapíná je nově. Systémové soubory jsou
+sdílené na stroji a neleží v `releases/`; běžný `rollback` je nevrací.
+Při chybě se další kroky neprovedou, již hotové dílčí změny mohou zůstat.
+Při selhání initramfs nerestartuj před kontrolou a opravou podle výpisu
+boot helperu. Původní zálohy `/var/lib/mediakiosk/cursor.json` a
+`/var/lib/mediakiosk/boot-splash/` se při migraci nepřesouvají ani nemažou.
+
+Samostatný návrat systémových funkcí používá původní helpery:
+
+```sh
+appsteward --instance "$HOME/apps/mediakiosk" action system-restore -- cursor --dry-run
+# Alternativně komponenta power nebo boot-splash. Po kontrole vynech --dry-run.
+```
+
+Vrácení kurzoru a splashe chrání původní helpery kontrolou změněných
+souborů. Po přepnutí xinit profilu může stará záloha kurzoru záměrně
+odmítnout automatickou obnovu; nejprve porovnej profil. Odstranění uinput
+skupiny/pravidel a systémových balíčků zůstává ruční, protože mohou být
+sdílené. Vypnutí/vynucený restart nepatří do kontroly nebo automatické
+aktualizace: `reboot-schedule` výslovně plánuje restart za minutu,
+`reboot-cancel` ruší plánované vypnutí přes `shutdown -c`.
+
+Akce `make-launcher` a `moode-profile` zpřístupňují generátory popsané
+níže; nic neaktivují. Stávající `.xinitrc`, příprava displejů/dotyku,
+nastavení zvuku, profily externích prohlížečů a další vlastní zásahy se
+při převodu nejprve inventarizují a zachovají. Změny neznámé zdrojům
+se nepovažují za automaticky podporované.
+
+AppSteward 0.3.0 nabízí pro systémové akce hodinový timeout a terminál.
+Na vzdáleném cíli nejprve obnov wrapper přes `bootstrap`. TUI terminál
+vyžádá podle manifestu; v CLI použij například:
+
+```sh
+appsteward --host user@host --instance /home/user/apps/mediakiosk --tty \
+  action system-setup -- --input-controls
+```
+
+Systémové akce setup/refresh/restore vyžadují zastavený AppSteward
+launcher dané instance. Původní legacy kiosk nebo jiné instance je třeba
+posoudit zvlášť. Nový kód nepřepisuje lokální instalační manifest: u dříve
+inicializovaných instancí porovnej a výslovně doplň sekci `actions` z nové
+šablony; zachovej místní zdroj, politiku, prostředí a credentials. Stejně
+zkontroluj místní ignorovaný `deploy/appsteward.json`, který má před
+šablonou přednost. Nepoužívej opakovaný `init` k přepsání konfigurace.
+
 Integrační příkazy jsou součástí MediaKiosku v `deploy/appsteward.py`.
 AppSteward se instaluje samostatně ze svého projektu; integrace jej nestahuje
 ani nekopíruje jeho implementaci. Existující instalátor lze dál použít pro
