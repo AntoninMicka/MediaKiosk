@@ -661,7 +661,8 @@ původního instalátoru; nedokládá dokončenou migraci. Při vlastním prefix
 oprav místní záznam podle cílové instalace.
 
 Při jediné instalaci na hostu doplní cesty i `appsteward --host UŽIVATEL@STROJ status`.
-V TUI vyber uložené `connect: JMÉNO`, nebo `connect` pro nové připojení.
+V TUI otevři `connect` (nebo stiskni `c`), potom v podmenu vyber uložený
+cíl nebo „Nové připojení…“. Escape či `q` vrací hlavní menu.
 Úspěšná nová připojení a změny cílové instance se ukládají do ostrého
 manifestu; při prvním zápisu se vytvoří ze šablony. Přímá instalace ukládá
 adresu zvoleného cíle i při neúspěšném nasazení. Skutečně vybranou verzi
