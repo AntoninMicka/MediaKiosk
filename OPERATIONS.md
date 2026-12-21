@@ -579,3 +579,23 @@ a `try-stop`. `try-run` zachovává supervisor, jeho omezené restarty a řádn�
 ukončení GUI. Instalovanou verzi a její runtime zámek nepřepíná. Nepouštěj
 současně dva kiosky ovládající stejné fyzické výstupy. Nabídku generických
 akcí a akcí manifestu zobrazí `appsteward try-list`.
+
+### Interaktivní menu AppStewardu v terminálu
+
+```sh
+appsteward tui --try
+```
+
+Otevře curses menu pro ladění aktuálního checkoutu. Šipkami vyber akci,
+Enter ji spustí, Tab přepíná zdrojový a instalovaný režim, `q` menu zavře.
+Zdrojový režim používá stejné `.appsteward/try` jako ruční příkazy `try-*`.
+`appsteward tui` začne v instalovaném režimu; dostupné jsou také vlastní akce
+manifestu včetně katalogu a diagnostiky. Klávesami `s` a `i` lze změnit
+zdrojovou složku a instanci aktuálního režimu.
+
+Při spuštění akce se menu pozastaví a program dostane běžný terminál.
+Po skončení stiskni Enter pro návrat do menu s návratovým kódem. Pro souběžné
+zastavení běžícího kiosku použij v dalším terminálu `appsteward try-stop`,
+případně `stop` pro instalovanou instanci. Na zařízení je nutný AppSteward
+s podporou `tui` a standardní Python modul `curses`; GUI závislosti
+MediaKiosku tím nejsou nahrazeny.
