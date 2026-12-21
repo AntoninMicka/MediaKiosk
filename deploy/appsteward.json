@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "id": "mediakiosk",
+  "name": "MediaKiosk",
+  "description": "Mediální kiosek pro místní displej a TV. Startuj z existující grafické relace.",
+  "default_action": "run",
+  "source": {
+    "repository": "/home/antonin/Projects/MediaKiosk",
+    "branch": "main"
+  },
+  "environment": {
+    "XDG_CONFIG_HOME": "{instance}/config",
+    "XDG_DATA_HOME": "{instance}/data",
+    "XDG_STATE_HOME": "{instance}/state",
+    "XDG_CACHE_HOME": "{instance}/cache"
+  },
+  "commands": {
+    "help": [
+      "/usr/bin/python3",
+      "{release}/main.py",
+      "--help"
+    ],
+    "run": [
+      "/usr/bin/python3",
+      "{release}/deploy/session.py"
+    ],
+    "stop": [
+      "/usr/bin/python3",
+      "{release}/deploy/session.py",
+      "--stop"
+    ],
+    "status": [
+      "/usr/bin/python3",
+      "{release}/deploy/session.py",
+      "--status"
+    ],
+    "check": [
+      "/usr/bin/python3",
+      "{release}/deploy/appsteward.py",
+      "check"
+    ],
+    "idle": [
+      "/usr/bin/python3",
+      "{release}/deploy/appsteward.py",
+      "idle"
+    ]
+  },
+  "actions": {
+    "catalog": {
+      "description": "Katalog podporovaných webových a externích aplikací.",
+      "command": [
+        "/usr/bin/python3",
+        "{release}/deploy/appsteward.py",
+        "catalog"
+      ]
+    },
+    "diagnostics": {
+      "description": "Kontrola konfigurace, knihoven a nástrojů bez spuštění GUI.",
+      "command": [
+        "/usr/bin/python3",
+        "{release}/deploy/appsteward.py",
+        "check"
+      ]
+    }
+  },
+  "credentials": {},
+  "updates": {
+    "mode": "manual",
+    "start_hour": 3,
+    "end_hour": 5
+  }
+}
