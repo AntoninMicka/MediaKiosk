@@ -231,3 +231,18 @@ Při ručním TV přepnutí se umístí stejné cizí okno na vybraný výstup, 
 **Wayland/Labwc:** procesy lze spouštět, ale tato verze nemá ověřující adaptér pro cílení nativních cizích oken a virtuální ovladač neodesílá vstupy. Umístění je nutné řešit pravidly konkrétní verze compositoru; univerzální automatické pravidlo se neinstaluje. Plná Wayland integrace je otevřený bod etapy 2.
 
 DRM lze nejprve ověřit přímo ve vestavěném prohlížeči tlačítkem **DRM**: zkontroluje H.264/AAC a vytvoření Widevine CDM. Potom ověř přihlášení, zvuk a skutečné přehrávání ve službě. Pokud služba Qt WebEngine nepodporuje, použij podporovaný externí prohlížeč se samostatným profilem. Kiosk nepřibaluje Widevine a nezachytává chráněné video.
+
+Při přesunu obsahu na TV MediaKiosk v X11 vypne spořič (`xset s 0 0`)
+i úsporné vypínání obrazu DPMS a každých 15 sekund blokování obnoví.
+Při návratu na místní displej, ztrátě TV nebo běžném ukončení obnoví původní
+časování spořiče a stav zapnutí DPMS. Instalátor přidává `x11-xserver-utils`.
+Po násilném ukončení procesu se původní stav automaticky neobnoví.
+Tato funkce neovládá vlastní časovač vypnutí v televizoru ani Wayland compositor.
+
+Virtuální kurzor webové aplikace na TV se zobrazuje vlastní bílou šipkou v
+průchozím X11 okně s `X11BypassWindowManagerHint`. Tvarová maska nevyžaduje
+kompozitor, šipka nepřebírá focus ani kliknutí a její hrot odpovídá virtuální
+pozici používané touchpadem. Zobrazí se při prvním použití touchpadu; při změně
+aplikace nebo návratu z TV se skryje. Omezení touchpadu pro externí aplikace
+zůstává v platnosti. Zobrazení nad videem a doručení kliknutí je třeba ověřit
+na cílovém X11 zařízení.

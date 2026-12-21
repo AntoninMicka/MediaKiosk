@@ -14,6 +14,7 @@ from .displays import drm_connectors, output_loss_reason, connector_name
 from .splash import SplashSurface
 from .touch import TouchMapper
 from .input import InputManager
+from .presentation import PresentationGuard, VirtualPointer
 from .remote import RemoteControlWidget
 from .external import ExternalApplication, focus_window, focused_window, command
 
@@ -42,6 +43,8 @@ class MainWindow(QMainWindow):
         self.local_page=QWidget(); self.local_layout=QVBoxLayout(self.local_page); self.local_layout.setContentsMargins(0,0,0,0)
         self.empty=QLabel('Vyber nebo přidej aplikaci v Nastavení.'); self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter); self.empty.setWordWrap(True); self.local_layout.addWidget(self.empty)
         self.content.addWidget(self.local_page)
+        self.presentation=PresentationGuard(self)
+        self.virtual_pointer=VirtualPointer()
         self.pointer_position=None; self.pointer_context=None; self.pointer_bounds=None
         self.input=InputManager(self.focus_target,pointer=self.pointer_target,motion=self.move_remote_pointer)
         self.remote=RemoteControlWidget(self.input,self.media_command); self.remote_title=self.remote.title
@@ -106,6 +109,8 @@ class MainWindow(QMainWindow):
         screen.geometryChanged.connect(self.display_geometry_changed)
         screen.availableGeometryChanged.connect(self.display_geometry_changed)
     def display_geometry_changed(self,*args):
+        self.virtual_pointer.hide()
+        self.pointer_context=None; self.pointer_bounds=None; self.pointer_position=None
         self.update_idle_tv()
         self.reposition_control()
         if self.touch_mapper:self.touch_mapper.invalidate()
@@ -144,7 +149,8 @@ class MainWindow(QMainWindow):
                 self.pointer_position=(x,y) if gx<=x<gx+width and gy<=y<gy+height else (gx+width//2,gy+height//2)
             # Touch on the control screen must not reset the virtual TV position.
             if (x,y)!=self.pointer_position:
-                return command('xdotool','mousemove',*(str(v) for v in self.pointer_position)) is not None
+                if command('xdotool','mousemove',*(str(v) for v in self.pointer_position)) is None:return False
+            self.virtual_pointer.display_at(self.pointer_position,self.pointer_bounds)
             return True
         except (AttributeError,KeyError,ValueError):return False
     def move_remote_pointer(self,dx,dy):
@@ -154,6 +160,7 @@ class MainWindow(QMainWindow):
         position=(max(gx,min(gx+width-1,x+dx)),max(gy,min(gy+height-1,y+dy)))
         if command('xdotool','mousemove',*(str(v) for v in position)) is None:return False
         self.pointer_position=position
+        self.virtual_pointer.display_at(position,self.pointer_bounds)
         return True
     def check_input_focus(self):
         if not self.input.pressed:return
@@ -230,6 +237,8 @@ class MainWindow(QMainWindow):
     def check_buttons(self):
         for id,b in self.buttons.items():b.setChecked(id==self.selected)
     def place_content(self):
+        self.virtual_pointer.hide()
+        self.pointer_context=None; self.pointer_position=None; self.pointer_bounds=None
         if self.current is None:return
         self.remote.set_touchpad_enabled(not isinstance(self.current,ExternalApplication))
         self.empty.hide(); self.current.hide()
@@ -320,6 +329,10 @@ class MainWindow(QMainWindow):
         if self.idle_tv.isVisible() and (self.external or self.idle_tv.screen()==self.screen()):
             self.idle_tv.hide()
     def update_switch(self):
+        if self.external:self.presentation.start()
+        else:
+            self.presentation.stop()
+            self.virtual_pointer.hide()
         self.update_idle_tv()
         self.switch.setText('← Zpět' if self.external else 'TV →'); self.switch.setCheckable(True); self.switch.setChecked(self.external)
         self.switch.setEnabled(self.external or bool(self.current and self.current.spec['allowExternalDisplay'] and self.external_screen()))
@@ -373,6 +386,8 @@ class MainWindow(QMainWindow):
     def closeEvent(self,event):
         if self.shutting:event.accept(); return
         self.shutting=True
+        self.presentation.stop()
+        self.virtual_pointer.hide()
         self.idle_tv.hide(); self.idle_tv.deleteLater()
         if self.touch_mapper:self.touch_mapper.stop()
-        self.display_timer.stop(); self.cec_timer.stop(); self.cec.stop(); self.hardware.stop(); self.focus_timer.stop(); self.remote.reset(); self.input.close(); self.return_local(); self.audio.stop(); self.apps.shutdown(); self.tv.hide(); self.tv.deleteLater(); super().closeEvent(event)
+        self.display_timer.stop(); self.cec_timer.stop(); self.cec.stop(); self.hardware.stop(); self.focus_timer.stop(); self.remote.reset(); self.input.close(); self.return_local(); self.audio.stop(); self.apps.shutdown(); self.tv.hide(); self.tv.deleteLater(); self.virtual_pointer.deleteLater(); super().closeEvent(event)

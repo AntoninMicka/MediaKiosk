@@ -10,7 +10,7 @@ import tarfile
 from manage import ROOT, CONTENT
 
 PACKAGES = ['python3', 'python3-pyside6.qtwidgets', 'python3-pyside6.qtwebenginewidgets',
-            'alsa-utils', 'pulseaudio-utils', 'qt6-wayland', 'python3-evdev', 'xdotool', 'wmctrl', 'v4l-utils', 'xinput']
+            'alsa-utils', 'pulseaudio-utils', 'qt6-wayland', 'python3-evdev', 'xdotool', 'x11-xserver-utils', 'wmctrl', 'v4l-utils', 'xinput']
 
 
 def main(argv=None):

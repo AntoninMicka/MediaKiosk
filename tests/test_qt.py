@@ -85,10 +85,11 @@ class QtTests(unittest.TestCase):
 
     def test_touchpad_keeps_tv_position_when_physical_touch_returns_locally(self):
         from types import SimpleNamespace
-        from unittest.mock import patch
+        from unittest.mock import patch, Mock
         from mediakiosk.window import MainWindow
         window=SimpleNamespace(current=None,focus_target=lambda:True,target_id=lambda:42,output_epoch=1,
-                               pointer_context=None,pointer_position=None,pointer_bounds=None)
+                               pointer_context=None,pointer_position=None,pointer_bounds=None,
+                               virtual_pointer=Mock())
         calls=[]
         def command(*args):
             calls.append(args)
@@ -102,3 +103,4 @@ class QtTests(unittest.TestCase):
             self.assertEqual(window.pointer_position,(2084,590))
             self.assertTrue(MainWindow.pointer_target(window))
             self.assertEqual(calls[-1],('xdotool','mousemove','2084','590'))
+            window.virtual_pointer.display_at.assert_called_with((2084,590),(1024,0,1920,1080))
