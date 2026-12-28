@@ -104,6 +104,12 @@ class MainWindow(QMainWindow):
     def remote_navigation(self,action):
         focus=QApplication.focusWidget()
         if focus is None:return False
+        if action in ('left','right') and self.control_app is None:
+            view=getattr(self.current,'view',None)
+            if (focus is self or focus is self.current or focus is view or
+                    (view is not None and focus is view.focusProxy())):
+                self.step_volume(-5 if action=='left' else 5)
+                return True
         # Return/Enter does not click ordinary non-default QPushButtons in Qt.
         # The router already excludes text input, modal dialogs and autorepeat.
         if action=='activate' and isinstance(focus,QPushButton):
@@ -481,6 +487,7 @@ class MainWindow(QMainWindow):
     def closeEvent(self,event):
         if self.shutting:event.accept(); return
         self.shutting=True
+        self.remote_input.stop()
         self.presentation.stop()
         self.virtual_pointer.hide()
         self.idle_tv.hide(); self.idle_tv.deleteLater()

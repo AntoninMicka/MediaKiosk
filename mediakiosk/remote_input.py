@@ -35,6 +35,17 @@ class RemoteInputRouter(QObject):
                 for widget in root.findChildren(QWidget):
                     widget.installEventFilter(self)
 
+    def stop(self):
+        self.enabled = False
+        self.held.clear()
+        self.attach_timer.stop()
+        for root in (self.owner, getattr(self.owner, 'tv', None)):
+            if root is not None:
+                root.removeEventFilter(self)
+                for widget in root.findChildren(QWidget):
+                    widget.removeEventFilter(self)
+        QApplication.instance().applicationStateChanged.disconnect(self.application_state_changed)
+
     def configure(self, config):
         validate_profile(config)
         self.enabled = config.get('enabled', True)

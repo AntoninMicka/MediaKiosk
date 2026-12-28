@@ -455,3 +455,7 @@ panelu provede jeho akci. Zpět panel zavře. TV překryvy zůstávají skryté.
 OK/× (Return i Enter) aktivuje také běžné tlačítko s fokusem, včetně
 spodní lišty aplikací po stisku ○. Držení OK akci neopakuje; modální
 dialogy si ponechávají vlastní pravidla potvrzení.
+Při fokusu na hlavním obsahu (obraz živé TV nebo webový pohled) ovládá
+←/→ hlasitost MASTER po pěti procentních bodech, s opakováním při držení.
+Používá stávající mixer a nastavený limit hlasitosti. Tlačítka lišty,
+textová pole, dialogy a tlačítka ovládacích panelů si zachovávají vlastní navigaci.

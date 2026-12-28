@@ -39,7 +39,7 @@ class RouterTests(unittest.TestCase):
         self.dispatch = Mock()
         self.router = RemoteInputRouter(self.window, self.dispatch)
         self.addCleanup(self.window.close)
-        self.addCleanup(lambda: self.app.removeEventFilter(self.router))
+        self.addCleanup(self.router.stop)
 
     def event(self, key, kind=QEvent.Type.KeyPress, repeat=False, target=None, modifiers=Qt.KeyboardModifier.NoModifier):
         return self.router.eventFilter(target or self.window, QKeyEvent(kind, key, modifiers, '', repeat))
@@ -136,8 +136,7 @@ class RouterTests(unittest.TestCase):
         QApplication.sendEvent(editor, QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Backspace, Qt.KeyboardModifier.NoModifier))
         self.assertEqual(editor.text(), 'ab')
         self.dispatch.assert_not_called()
-        self.window.removeEventFilter(router)
-        editor.removeEventFilter(router)
+        router.stop()
         router.deleteLater()
 
     def test_native_context_handler_runs_once_per_event(self):
@@ -201,3 +200,55 @@ class RouterTests(unittest.TestCase):
         self.assertFalse(self.router.eventFilter(button, event))
         self.router.native_dispatch.assert_not_called()
         dialog.close()
+
+    def test_horizontal_volume_only_on_main_content_focus(self):
+        from PySide6.QtWidgets import QPushButton, QVBoxLayout
+        from mediakiosk.window import MainWindow
+        content = QWidget(self.window)
+        content.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        button = QPushButton('Nabídka', self.window)
+        editor = QLineEdit(self.window)
+        layout = QVBoxLayout(self.window)
+        for widget in (content, button, editor):layout.addWidget(widget)
+        volume = Mock()
+        window = SimpleNamespace(current=content, control_app=None, step_volume=volume)
+        self.router.native_dispatch = lambda action: MainWindow.remote_navigation(window, action)
+        self.window.resize(300, 240); self.app.processEvents()
+        content.setFocus(); self.app.processEvents()
+        def send(key, repeat=False, modifiers=Qt.KeyboardModifier.NoModifier):
+            target = self.app.focusWidget()
+            QApplication.sendEvent(target, QKeyEvent(QEvent.Type.KeyPress, key, modifiers, '', repeat))
+            QApplication.sendEvent(target, QKeyEvent(QEvent.Type.KeyRelease, key, modifiers, '', repeat))
+        send(Qt.Key.Key_Left)
+        send(Qt.Key.Key_Right)
+        send(Qt.Key.Key_Right, repeat=True)
+        self.assertEqual([call.args for call in volume.call_args_list], [(-5,), (5,), (5,)])
+        send(Qt.Key.Key_Right, modifiers=Qt.KeyboardModifier.ControlModifier)
+        self.assertEqual(volume.call_count, 3)
+        button.setFocus(); self.app.processEvents()
+        send(Qt.Key.Key_Left)
+        self.assertEqual(volume.call_count, 3)
+        editor.setFocus(); editor.setText('abc'); editor.setCursorPosition(2)
+        self.app.processEvents()
+        send(Qt.Key.Key_Left)
+        self.assertEqual(editor.cursorPosition(), 1)
+        self.assertEqual(volume.call_count, 3)
+        content.setFocus(); self.app.processEvents()
+        window.control_app = QWidget()
+        send(Qt.Key.Key_Right)
+        self.assertEqual(volume.call_count, 3)
+        window.control_app.close()
+
+    def test_horizontal_volume_for_browser_view_focus_proxy(self):
+        from PySide6.QtWidgets import QVBoxLayout
+        from mediakiosk.window import MainWindow
+        view = QWidget(self.window)
+        proxy = QWidget(view)
+        proxy.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        view.setFocusProxy(proxy)
+        layout = QVBoxLayout(self.window); layout.addWidget(view)
+        window = SimpleNamespace(current=SimpleNamespace(view=view), control_app=None, step_volume=Mock())
+        view.show(); proxy.show(); self.app.processEvents()
+        proxy.setFocus(); self.app.processEvents()
+        self.assertTrue(MainWindow.remote_navigation(window, 'right'))
+        window.step_volume.assert_called_once_with(5)

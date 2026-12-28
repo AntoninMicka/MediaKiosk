@@ -244,7 +244,7 @@ class LiveTvTests(unittest.TestCase):
         page.set_external(True); self.app.processEvents()
         dispatch = Mock(side_effect=lambda action: page.show_controls(False) if action == 'back' else None)
         router = RemoteInputRouter(page, dispatch)
-        self.addCleanup(lambda: self.app.removeEventFilter(router))
+        self.addCleanup(router.stop)
         def key(key, repeat=False):
             QApplication.sendEvent(page, QKeyEvent(QEvent.Type.KeyPress, key, Qt.KeyboardModifier.NoModifier, '', repeat))
             QApplication.sendEvent(page, QKeyEvent(QEvent.Type.KeyRelease, key, Qt.KeyboardModifier.NoModifier, '', repeat))
@@ -340,6 +340,7 @@ class LiveTvTests(unittest.TestCase):
         dispatch = Mock(side_effect=lambda action: page.show_controls(False) if action == 'back' else None)
         router = RemoteInputRouter(root, dispatch,
             native_dispatch=lambda action: MainWindow.remote_navigation(window, action))
+        self.addCleanup(router.stop)
         root.resize(1000, 600); root.show(); root.activateWindow(); page.setFocus()
         self.app.processEvents()
         def press(target, key):
