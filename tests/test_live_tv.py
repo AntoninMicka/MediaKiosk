@@ -51,7 +51,8 @@ class LiveTvTests(unittest.TestCase):
         MainWindow.place_content(window)
         self.assertIs(stack.currentWidget(), local)
         self.assertIs(page.parentWidget(), local)
-        self.assertFalse(page.controls.isHidden())
+        self.assertTrue(page.controls.isHidden())
+        self.assertFalse(page.overlay_toggle.isHidden())
 
     def test_channel_selection_stays_centered_and_shared(self):
         page = LiveTvPage({'id': 'live-tv'})
@@ -81,4 +82,13 @@ class LiveTvTests(unittest.TestCase):
         self.addCleanup(page.close)
         page.resize(900, 480); page.show(); self.app.processEvents()
         self.assertEqual(page.video.geometry(), page.contentsRect())
+        self.assertTrue(page.controls.isHidden())
+        page.overlay_toggle.click(); self.app.processEvents()
+        self.assertFalse(page.controls.isHidden())
         self.assertTrue(page.video.geometry().contains(page.controls.geometry()))
+        page.overlay_toggle.click()
+        self.assertTrue(page.controls.isHidden())
+        page.set_external(True)
+        self.assertTrue(page.overlay_toggle.isHidden())
+        page.show_controls(True)
+        self.assertTrue(page.controls.isHidden())

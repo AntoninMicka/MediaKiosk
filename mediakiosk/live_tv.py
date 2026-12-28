@@ -1,6 +1,6 @@
 """Live TV surfaces and shared channel selection, ready for a playback backend."""
 from PySide6.QtCore import Qt, QObject, Signal
-from PySide6.QtWidgets import QWidget, QVBoxLayout, QGridLayout, QLabel, QPushButton
+from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QPushButton
 
 
 class ChannelSelection(QObject):
@@ -32,12 +32,32 @@ class LiveTvControls(QWidget):
         super().__init__(parent)
         self.setObjectName('liveTvControls')
         self.setStyleSheet('''QWidget#liveTvControls {background:rgba(20,24,30,215);}
+            QLabel {background:transparent;}
             QPushButton {background:rgba(35,42,52,225);}
             QPushButton:checked {background:#33577c;border:2px solid #89b7e5;}
         ''')
-        self.setMinimumSize(240, 304)
-        self.layout = QVBoxLayout(self)
-        self.layout.setContentsMargins(8, 8, 8, 8)
+        self.setMinimumSize(520, 304)
+        root = QHBoxLayout(self)
+        root.setContentsMargins(8, 8, 8, 8)
+        left = QVBoxLayout()
+        root.addLayout(left, 1)
+        title = QLabel('Televizní program · EPG')
+        left.addWidget(title)
+        self.program = QLabel()
+        self.program.setWordWrap(True)
+        self.program.setAlignment(Qt.AlignmentFlag.AlignTop)
+        left.addWidget(self.program, 1)
+        self.red_button = QPushButton('🔴 Červené tlačítko')
+        self.red_button.setEnabled(False)
+        self.red_button.setToolTip('HbbTV zatím není připojené; vyžaduje samostatnou podporu.')
+        left.addWidget(self.red_button)
+        # Reserve a separate strip below the left pane for the local overlay toggle.
+        left.addSpacing(52)
+        channel_pane = QWidget()
+        channel_pane.setFixedWidth(264)
+        root.addWidget(channel_pane)
+        self.layout = QVBoxLayout(channel_pane)
+        self.layout.setContentsMargins(0, 0, 0, 0)
         self.layout.setSpacing(4)
         self.actions = {}
         for action, label, step in [('previous', '▲', -1), ('next', '▼', 1)]:
@@ -84,6 +104,10 @@ class LiveTvControls(QWidget):
             button.clicked.connect(lambda checked=False, button=button: self.model.select(button.property('channelIndex')))
             self.rows_layout.addWidget(button, 1)
             self.rows.append(button)
+        current = self.model.channels[self.model.index] if self.model.index >= 0 else None
+        self.program.setText(
+            f"{current['name']}\n\nPrávě běží: {current.get('now', '—')}\n\nNásleduje: {current.get('next', '—')}"
+            if current else 'Program zatím není dostupný.\n\nTV zdroj není připojený.')
         middle = count // 2
         for offset, button in enumerate(self.rows):
             index = self.model.index + offset - middle
@@ -110,8 +134,23 @@ class LiveTvPage(QWidget):
         self.video.setStyleSheet('background:#101216;font-size:24px;')
         layout.addWidget(self.video, 0, 0)
         self.controls = LiveTvControls(self, self.selection)
-        self.controls.setFixedWidth(280)
-        layout.addWidget(self.controls, 0, 0, Qt.AlignmentFlag.AlignRight)
+        layout.addWidget(self.controls, 0, 0)
+        self.controls.hide()
+        self.external = False
+        self.overlay_toggle = QPushButton('Ovládání / EPG')
+        self.overlay_toggle.setCheckable(True)
+        self.overlay_toggle.setMinimumHeight(44)
+        self.overlay_toggle.clicked.connect(self.show_controls)
+        layout.addWidget(self.overlay_toggle, 0, 0,
+                         Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignBottom)
+
+    def show_controls(self, visible):
+        visible = bool(visible) and not self.external
+        self.controls.setVisible(visible)
+        self.overlay_toggle.setChecked(visible)
+        self.overlay_toggle.setText('Skrýt ovládání' if visible else 'Ovládání / EPG')
 
     def set_external(self, external):
-        self.controls.setVisible(not external)
+        self.external = external
+        self.show_controls(False)
+        self.overlay_toggle.setVisible(not external)
