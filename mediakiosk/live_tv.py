@@ -3,7 +3,7 @@ from datetime import datetime
 import time
 from PySide6.QtCore import Qt, QObject, Signal, QEvent, QRectF, QTimer
 from PySide6.QtGui import QPainter, QColor, QPen
-from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QPushButton, QButtonGroup, QStackedWidget
+from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QPushButton, QButtonGroup, QStackedWidget, QListWidget
 
 
 class ChannelSelection(QObject):
@@ -338,6 +338,107 @@ class LiveTvControls(QWidget):
         self.timeline.update()
 
 
+class TvChannelOverlay(QWidget):
+    """TV-side selection cursor; tuning happens only after confirmation."""
+    def __init__(self, page):
+        super().__init__(page)
+        self.page = page
+        self.setObjectName('tvChannelOverlay')
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        self.setStyleSheet("""
+            QWidget#tvChannelOverlay {background:rgba(16,20,27,175);}
+            QWidget#tvChannelOverlay QLabel {background:transparent;color:#ffffff;font-size:22px;}
+            QListWidget#tvChannelList {background:transparent;border:0;color:#ffffff;font-size:24px;}
+            QListWidget#tvChannelList::item {padding:14px;}
+            QListWidget#tvChannelList::item:selected {background:rgba(60,112,164,205);color:#ffffff;}
+        """)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(18, 18, 18, 18)
+        layout.addWidget(QLabel('Stanice'))
+        self.list = QListWidget()
+        self.list.setObjectName('tvChannelList')
+        self.list.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.list.viewport().setStyleSheet('background:transparent;')
+        self.list.setAccessibleName('Výběr televizní stanice')
+        layout.addWidget(self.list, 1)
+        hint = QLabel('↑ ↓ Vybrat · OK Přepnout\n↩ Zpět k obrazu')
+        hint.setWordWrap(True)
+        layout.addWidget(hint)
+        self.list.itemClicked.connect(lambda item: self.confirm())
+        page.selection.changed.connect(self.refresh)
+        self.refresh()
+
+    def refresh(self):
+        self.list.clear()
+        self.list.addItems([str(channel['name']) for channel in self.page.selection.channels])
+        if self.list.count():
+            self.list.setCurrentRow(self.page.selection.index)
+        else:
+            self.list.addItem('Žádné stanice · TV zdroj není připojený')
+            self.list.item(0).setFlags(Qt.ItemFlag.NoItemFlags)
+
+    def move(self, step):
+        if not self.page.selection.channels:
+            return
+        row = max(0, min(len(self.page.selection.channels) - 1, self.list.currentRow() + step))
+        self.list.setCurrentRow(row)
+        self.list.scrollToItem(self.list.currentItem())
+
+    def confirm(self):
+        if not self.page.selection.channels:
+            return
+        self.page.selection.select(self.list.currentRow())
+        self.page.show_controls(False)
+
+
+class TvProgrammeInfo(QWidget):
+    """Current programme of the tuned channel, independent of the browse cursor."""
+    def __init__(self, page):
+        super().__init__(page)
+        self.page = page
+        self.setObjectName('tvProgrammeInfo')
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        self.setStyleSheet("""
+            QWidget#tvProgrammeInfo {background:rgba(16,20,27,175);}
+            QWidget#tvProgrammeInfo QLabel {background:transparent;color:#ffffff;font-size:22px;}
+        """)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(18, 14, 18, 14)
+        self.text = QLabel()
+        self.text.setTextFormat(Qt.TextFormat.PlainText)
+        self.text.setWordWrap(True)
+        layout.addWidget(self.text)
+        page.selection.changed.connect(self.refresh)
+        page.controls.timeline.timer.timeout.connect(self.refresh)
+        self.refresh()
+
+    def refresh(self):
+        model = self.page.selection
+        if not 0 <= model.index < len(model.channels):
+            self.text.setText('Aktuální pořad není dostupný.\nTV zdroj není připojený.')
+            return
+        channel = model.channels[model.index]
+        now = self.page.controls.timeline.clock()
+        programme = next((event for event in channel.get('events', [])
+                          if isinstance(event.get('start'), (int, float))
+                          and isinstance(event.get('stop'), (int, float))
+                          and event['start'] <= now < event['stop']), None)
+        lines = [str(channel['name']) + ' · Právě sledujete']
+        if programme:
+            lines.append(str(programme.get('title') or 'Pořad bez názvu'))
+            try:
+                begin = datetime.fromtimestamp(programme['start']).strftime('%H:%M')
+                end = datetime.fromtimestamp(programme['stop']).strftime('%H:%M')
+                lines.append(begin + '–' + end)
+            except (ValueError, OverflowError, OSError):
+                pass
+            description = str(programme.get('description') or 'Popis není dostupný.')
+            lines.append(description[:480] + ('…' if len(description) > 480 else ''))
+        else:
+            lines.append(str(channel.get('now') or 'Aktuální pořad není dostupný v EPG.'))
+        self.text.setText('\n'.join(lines))
+
+
 class LiveTvPage(QWidget):
     def __init__(self, spec, parent=None):
         super().__init__(parent)
@@ -353,6 +454,13 @@ class LiveTvPage(QWidget):
         layout.addWidget(self.controls, 0, 0)
         self.controls.hide()
         self.external = False
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.channel_overlay = TvChannelOverlay(self)
+        layout.addWidget(self.channel_overlay, 0, 0, Qt.AlignmentFlag.AlignRight)
+        self.channel_overlay.hide()
+        self.programme_info = TvProgrammeInfo(self)
+        layout.addWidget(self.programme_info, 0, 0, Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignLeft)
+        self.programme_info.hide()
         self.video.installEventFilter(self)
         self.controls.backgroundTapped.connect(self.toggle_controls)
         self.controls.back_button.setVisible(True)
@@ -365,12 +473,53 @@ class LiveTvPage(QWidget):
         return super().eventFilter(watched, event)
 
     def toggle_controls(self):
-        self.show_controls(self.controls.isHidden())
+        active = self.channel_overlay if self.external else self.controls
+        self.show_controls(active.isHidden())
 
     def show_controls(self, visible):
         self.controls.setVisible(bool(visible) and not self.external)
+        self.channel_overlay.setVisible(bool(visible) and self.external)
+        self.programme_info.setVisible(bool(visible) and self.external)
+        if visible and self.external:
+            self.channel_overlay.refresh()
+            self.programme_info.refresh()
+            self.programme_info.raise_()
+            self.channel_overlay.raise_()
+            self.setFocus()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.channel_overlay.setFixedWidth(min(440, max(240, self.width() // 3)))
+        self.programme_info.setFixedWidth(max(1, self.width() - self.channel_overlay.width() - 24))
+
+    def remote_navigation(self, action):
+        if not self.external:return False
+        if action in ('up', 'down'):
+            if self.channel_overlay.isHidden():self.show_controls(True)
+            self.channel_overlay.move(-1 if action == 'up' else 1)
+            return True
+        if action == 'activate':
+            if self.channel_overlay.isHidden():self.show_controls(True)
+            else:self.channel_overlay.confirm()
+            return True
+        return False
+
+    def keyPressEvent(self, event):
+        if self.external and not event.modifiers():
+            actions = {Qt.Key.Key_Up: 'up', Qt.Key.Key_Down: 'down',
+                       Qt.Key.Key_Return: 'activate', Qt.Key.Key_Enter: 'activate'}
+            action = actions.get(event.key())
+            if action:
+                if action != 'activate' or not event.isAutoRepeat():self.remote_navigation(action)
+                event.accept()
+                return
+            if event.key() in (Qt.Key.Key_Pause, Qt.Key.Key_Escape):
+                self.show_controls(False)
+                event.accept()
+                return
+        super().keyPressEvent(event)
 
     def set_external(self, external):
         self.external = external
         self.controls.back_button.setVisible(not external)
-        self.show_controls(False)
+        self.show_controls(bool(external))

@@ -1,5 +1,5 @@
 """Foreground Qt keyboard profile; never reads or grabs Linux input devices."""
-from PySide6.QtCore import QObject, QEvent, Qt
+from PySide6.QtCore import QObject, QEvent, Qt, QTimer
 from PySide6.QtGui import QContextMenuEvent
 from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
@@ -7,14 +7,33 @@ from .remote_profile import DEFAULT_BINDINGS, NATIVE, validate_profile
 
 
 class RemoteInputRouter(QObject):
-    def __init__(self, owner, dispatch, config=None):
+    def __init__(self, owner, dispatch, config=None, native_dispatch=None):
         super().__init__(owner)
         self.owner = owner
         self.dispatch = dispatch
+        self.native_dispatch = native_dispatch
         self.held = set()
         self.last_action = None
         self.configure(config or {})
-        QApplication.instance().installEventFilter(self)
+        # Keep Python filters off internal Qt Quick objects. A process-wide
+        # filter makes PySide wrap QQuickItems even for unrelated hover events;
+        # the GX10 startup cores crashed in that wrapper conversion.
+        self.attach_timer = QTimer(self)
+        self.attach_timer.setSingleShot(True)
+        self.attach_timer.timeout.connect(self.attach_widgets)
+        self.attach_widgets()
+        QApplication.instance().applicationStateChanged.connect(self.application_state_changed)
+
+    def application_state_changed(self, state):
+        if state != Qt.ApplicationState.ApplicationActive:
+            self.held.clear()
+
+    def attach_widgets(self):
+        for root in (self.owner, getattr(self.owner, 'tv', None)):
+            if root is not None:
+                root.installEventFilter(self)
+                for widget in root.findChildren(QWidget):
+                    widget.installEventFilter(self)
 
     def configure(self, config):
         validate_profile(config)
@@ -31,6 +50,9 @@ class RemoteInputRouter(QObject):
 
     def eventFilter(self, watched, event):
         kind = event.type()
+        if kind == QEvent.Type.ChildAdded:
+            # Defer enumeration until new widgets have finished construction.
+            self.attach_timer.start(0)
         if kind in (QEvent.Type.ApplicationDeactivate, QEvent.Type.WindowDeactivate):
             self.held.clear()
         if not self.enabled or kind not in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease):
@@ -60,7 +82,9 @@ class RemoteInputRouter(QObject):
         if action == 'activate':
             if event.isAutoRepeat() or key in self.held:return True
             self.held.add(key)
-            return False
+            return bool(self.native_dispatch and self.native_dispatch(action))
+        if action in NATIVE and self.native_dispatch and self.native_dispatch(action):
+            return True
         if not action or action in NATIVE:
             return False
         if key in self.held or event.isAutoRepeat():

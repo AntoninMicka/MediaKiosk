@@ -429,3 +429,20 @@ Lokálně ověřeno syntetickými Qt událostmi: mapování, neznámé klávesy,
 stisk/uvolnění/opakování, deaktivace, konfigurace, textový vstup, dialogy,
 cizí okno a směrování mediálních příkazů. Fyzický DOBE, probuzení/hotplug,
 webové editory v Chromium, KDE/Wayland a Raspberry Pi zatím neověřeny.
+
+Při zobrazení živé TV na velké obrazovce se vpravo otevře poloprůhledný
+seznam stanic přes obraz. ↑/↓ posouvají zvýraznění (držení šipky opakuje
+pohyb), OK/× potvrdí stanici a nabídku zavře. Procházení seznamu samo
+nepřepíná kanál. Zpět nabídku zavře bez potvrzení. Skrytou nabídku znovu
+otevře OK nebo šipka; šipka současně posune výběr. Na krajích seznamu
+se výběr zastaví. Malý displej nadále zobrazuje původní panel stanic/EPG;
+potvrzený kanál je sdílený mezi oběma displeji. Vstup funguje při fokusu
+na TV i na místním panelu živé TV, nikoli při editaci nebo v dialogu.
+Současně se seznamem se vlevo dole ukazuje poloprůhledné info o právě
+sledované stanici a pořadu (název, čas a dostupný popis z EPG). Procházení
+stanic informaci nemění, dokud stanici nepotvrdíš. Při chybějícím programu
+se zobrazí dostupný název nebo informace o nedostupnosti EPG.
+
+Vstupní filtr je připojen pouze k widgetům oken MediaKiosku, včetně nově
+otevřených prvků. Globální Python filtr celé aplikace byl odstraněn po
+pádech při balení interních Qt Quick hover událostí do PySide wrapperů na GX10.

@@ -6,7 +6,7 @@ os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 try:
     from PySide6.QtWidgets import QApplication, QWidget, QVBoxLayout, QStackedWidget
     from PySide6.QtCore import Qt, QPoint, QPointF, QEvent
-    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtGui import QMouseEvent, QKeyEvent
     from mediakiosk.live_tv import LiveTvPage, LiveTvControls
     from mediakiosk.window import MainWindow
     from mediakiosk.settings import SettingsDialog
@@ -185,3 +185,108 @@ class LiveTvTests(unittest.TestCase):
         self.assertIn('Aktuální pořad není dostupný', controls.event_detail.text())
         controls.model.set_channels([])
         self.assertIn('TV zdroj není připojený', controls.event_detail.text())
+
+    def test_external_channel_overlay_keyboard_selection_and_confirm(self):
+        page = LiveTvPage({'id': 'live-tv'})
+        self.addCleanup(page.close)
+        page.selection.set_channels([{'id': str(i), 'name': f'Stanice {i}'} for i in range(20)], '5')
+        requested = Mock()
+        page.selection.channelRequested.connect(requested)
+        remote = LiveTvControls(model=page.selection)
+        self.addCleanup(remote.close)
+        page.resize(1280, 720); page.show(); page.set_external(True)
+        self.app.processEvents()
+        overlay = page.channel_overlay
+        self.assertFalse(overlay.isHidden())
+        self.assertTrue(page.controls.isHidden())
+        self.assertEqual(page.video.geometry(), page.contentsRect())
+        self.assertLess(overlay.width(), page.width() // 2)
+        self.assertEqual(overlay.list.currentRow(), 5)
+        def press(key, repeat=False):
+            QApplication.sendEvent(page, QKeyEvent(QEvent.Type.KeyPress, key, Qt.KeyboardModifier.NoModifier, '', repeat))
+        press(Qt.Key.Key_Down)
+        press(Qt.Key.Key_Down, repeat=True)
+        self.assertEqual(overlay.list.currentRow(), 7)
+        self.assertEqual(page.selection.index, 5)
+        requested.assert_not_called()
+        press(Qt.Key.Key_Up)
+        press(Qt.Key.Key_Return)
+        self.assertEqual(page.selection.index, 6)
+        requested.assert_called_once_with('6')
+        self.assertTrue(overlay.isHidden())
+        self.assertEqual(remote.rows[len(remote.rows)//2].text(), 'Stanice 6')
+        press(Qt.Key.Key_Return, repeat=True)
+        self.assertTrue(overlay.isHidden())
+        press(Qt.Key.Key_Return)
+        self.assertFalse(overlay.isHidden())
+        press(Qt.Key.Key_Up)
+        press(Qt.Key.Key_Pause)
+        self.assertTrue(overlay.isHidden())
+        self.assertEqual(page.selection.index, 6)
+        press(Qt.Key.Key_Return)
+        self.assertEqual(overlay.list.currentRow(), 6)
+        page.selection.select(19)
+        self.assertEqual(overlay.list.currentRow(), 19)
+        press(Qt.Key.Key_Down)
+        self.assertEqual(overlay.list.currentRow(), 19)
+        page.selection.select(0)
+        press(Qt.Key.Key_Up)
+        self.assertEqual(overlay.list.currentRow(), 0)
+        page.set_external(False)
+        self.assertTrue(overlay.isHidden())
+        self.assertTrue(page.controls.isHidden())
+
+    def test_external_overlay_toggle_empty_list_and_profile_router(self):
+        from mediakiosk.remote_input import RemoteInputRouter
+        page = LiveTvPage({'id': 'live-tv'})
+        self.addCleanup(page.close)
+        page.resize(1000, 600); page.show(); page.activateWindow()
+        page.set_external(True); self.app.processEvents()
+        dispatch = Mock(side_effect=lambda action: page.show_controls(False) if action == 'back' else None)
+        router = RemoteInputRouter(page, dispatch)
+        self.addCleanup(lambda: self.app.removeEventFilter(router))
+        def key(key, repeat=False):
+            QApplication.sendEvent(page, QKeyEvent(QEvent.Type.KeyPress, key, Qt.KeyboardModifier.NoModifier, '', repeat))
+            QApplication.sendEvent(page, QKeyEvent(QEvent.Type.KeyRelease, key, Qt.KeyboardModifier.NoModifier, '', repeat))
+        key(Qt.Key.Key_Down)
+        key(Qt.Key.Key_Return)
+        self.assertEqual(page.selection.index, -1)
+        self.assertFalse(page.channel_overlay.isHidden())
+        key(Qt.Key.Key_Pause)
+        dispatch.assert_called_once_with('back')
+        self.assertTrue(page.channel_overlay.isHidden())
+        QTest.mouseClick(page.video, Qt.MouseButton.LeftButton)
+        self.assertFalse(page.channel_overlay.isHidden())
+        QTest.mouseClick(page.video, Qt.MouseButton.LeftButton)
+        self.assertTrue(page.channel_overlay.isHidden())
+
+    def test_tv_programme_info_tracks_tuned_channel_and_time(self):
+        page = LiveTvPage({'id': 'live-tv'})
+        self.addCleanup(page.close)
+        page.controls.timeline.clock = lambda: 1000
+        page.selection.set_channels([
+            {'id': 'a', 'name': 'Stanice A', 'events': [
+                {'title': 'Aktuální pořad A', 'start': 900, 'stop': 1100, 'description': 'Popis A'},
+                {'title': 'Následující pořad A', 'start': 1100, 'stop': 1300}]},
+            {'id': 'b', 'name': 'Stanice B', 'now': 'Pořad B bez podrobností'}])
+        page.resize(1280, 720); page.show(); page.set_external(True)
+        self.app.processEvents()
+        info = page.programme_info
+        self.assertFalse(info.isHidden())
+        self.assertIn('Aktuální pořad A', info.text.text())
+        self.assertIn('Popis A', info.text.text())
+        self.assertLess(info.geometry().right(), page.channel_overlay.geometry().left())
+        page.remote_navigation('down')
+        self.assertIn('Aktuální pořad A', info.text.text())
+        page.controls.timeline.clock = lambda: 1100
+        page.controls.timeline.timer.timeout.emit()
+        self.assertIn('Následující pořad A', info.text.text())
+        page.remote_navigation('activate')
+        self.assertTrue(info.isHidden())
+        self.assertEqual(page.selection.index, 1)
+        page.show_controls(True)
+        self.assertIn('Pořad B bez podrobností', info.text.text())
+        page.selection.set_channels([])
+        self.assertIn('TV zdroj není připojený', info.text.text())
+        page.set_external(False)
+        self.assertTrue(info.isHidden())

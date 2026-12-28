@@ -122,3 +122,32 @@ class RouterTests(unittest.TestCase):
         with patch('mediakiosk.window.context_menu_for_focus') as menu:
             MainWindow.remote_action(window, 'context_menu')
             menu.assert_called_once()
+
+    def test_widget_filters_include_new_children_without_global_hook(self):
+        from unittest.mock import patch
+        with patch.object(QApplication, 'installEventFilter') as global_filter:
+            router = RemoteInputRouter(self.window, self.dispatch)
+            global_filter.assert_not_called()
+        editor = QLineEdit(self.window)
+        editor.show()
+        self.app.processEvents()
+        editor.setFocus(); self.app.processEvents()
+        editor.setText('abc')
+        QApplication.sendEvent(editor, QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Backspace, Qt.KeyboardModifier.NoModifier))
+        self.assertEqual(editor.text(), 'ab')
+        self.dispatch.assert_not_called()
+        self.window.removeEventFilter(router)
+        editor.removeEventFilter(router)
+        router.deleteLater()
+
+    def test_native_context_handler_runs_once_per_event(self):
+        native = Mock(return_value=True)
+        self.router.native_dispatch = native
+        self.assertTrue(self.event(Qt.Key.Key_Down))
+        self.assertTrue(self.event(Qt.Key.Key_Down, repeat=True))
+        self.assertEqual(native.call_count, 2)
+        self.assertTrue(self.event(Qt.Key.Key_Return))
+        self.assertTrue(self.event(Qt.Key.Key_Return, repeat=True))
+        self.assertEqual(native.call_count, 3)
+        native.assert_called_with('activate')
+        self.event(Qt.Key.Key_Return, QEvent.Type.KeyRelease)
