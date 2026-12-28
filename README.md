@@ -446,3 +446,9 @@ se zobrazí dostupný název nebo informace o nedostupnosti EPG.
 Vstupní filtr je připojen pouze k widgetům oken MediaKiosku, včetně nově
 otevřených prvků. Globální Python filtr celé aplikace byl odstraněn po
 pádech při balení interních Qt Quick hover událostí do PySide wrapperů na GX10.
+
+V režimu pouze malého displeje funguje ovladač i nad místní živou TV:
+↑/↓ otevřou panel stanic/EPG a zvolí předchozí/další stanici stejně jako
+jeho tlačítka ▲/▼. Držení šipky opakuje volbu; na krajích se zastaví.
+OK/× při fokusu na obrazu otevře nebo zavře panel, při fokusu na tlačítku
+panelu provede jeho akci. Zpět panel zavře. TV překryvy zůstávají skryté.

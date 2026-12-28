@@ -102,11 +102,16 @@ class MainWindow(QMainWindow):
         self.setStyleSheet('''QMainWindow,QWidget{background:#181b20;color:#e5e9ef;font-size:15px;} QPushButton{background:#303742;border:1px solid #49515d;border-radius:5px;padding:6px;min-height:30px;} QPushButton:checked{background:#33577c;} QPushButton:disabled{color:#777;background:#24272c;} QLineEdit,QComboBox,QSpinBox,QListWidget{background:#222832;border:1px solid #49515d;padding:4px;} QSlider::groove:vertical{background:#353e49;width:10px;border-radius:5px;} QSlider::handle:vertical{background:#89b7e5;height:22px;margin:0 -7px;border-radius:7px;}''')
         self.remote_input=RemoteInputRouter(self,self.remote_action,cfg.get("remoteInput",{}),self.remote_navigation)
     def remote_navigation(self,action):
-        if not self.external or not isinstance(self.current,LiveTvPage) or self.control_app is not None:return False
+        if not isinstance(self.current,LiveTvPage) or self.control_app is not None:return False
         focus=QApplication.focusWidget()
         if focus is None:return False
         if not (focus is self.current or self.current.isAncestorOf(focus) or
-                focus is self.live_tv_remote or self.live_tv_remote.isAncestorOf(focus)):return False
+                (self.external and (focus is self.live_tv_remote or self.live_tv_remote.isAncestorOf(focus)))):return False
+        # Confirm the focused local control rather than toggling the whole panel.
+        if not self.external and action=='activate' and focus is not self.current:
+            if isinstance(focus,QPushButton):
+                focus.click();return True
+            return False
         return self.current.remote_navigation(action)
     def remote_action(self,action):
         if action in ("play_pause","stop"):
@@ -332,7 +337,7 @@ class MainWindow(QMainWindow):
         else:
             self.local_layout.addWidget(self.current,1); self.current.set_external(False); self.content.setCurrentWidget(self.local_page)
         self.current.show()
-        if self.external and isinstance(self.current,LiveTvPage):self.current.setFocus()
+        if isinstance(self.current,LiveTvPage):self.current.setFocus()
         if self.external and not isinstance(self.current,(ExternalApplication,LiveTvPage)):self.current.view.setFocus()
     def local_screen(self):
         screens=QApplication.screens(); name=self.cfg['display'].get('local','')

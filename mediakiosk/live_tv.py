@@ -485,7 +485,7 @@ class LiveTvPage(QWidget):
             self.programme_info.refresh()
             self.programme_info.raise_()
             self.channel_overlay.raise_()
-            self.setFocus()
+        self.setFocus()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -493,7 +493,15 @@ class LiveTvPage(QWidget):
         self.programme_info.setFixedWidth(max(1, self.width() - self.channel_overlay.width() - 24))
 
     def remote_navigation(self, action):
-        if not self.external:return False
+        if not self.external:
+            if action in ('up', 'down'):
+                self.show_controls(True)
+                self.selection.select(self.selection.index + (-1 if action == 'up' else 1))
+                return True
+            if action == 'activate':
+                self.toggle_controls()
+                return True
+            return False
         if action in ('up', 'down'):
             if self.channel_overlay.isHidden():self.show_controls(True)
             self.channel_overlay.move(-1 if action == 'up' else 1)
@@ -505,7 +513,7 @@ class LiveTvPage(QWidget):
         return False
 
     def keyPressEvent(self, event):
-        if self.external and not event.modifiers():
+        if not event.modifiers():
             actions = {Qt.Key.Key_Up: 'up', Qt.Key.Key_Down: 'down',
                        Qt.Key.Key_Return: 'activate', Qt.Key.Key_Enter: 'activate'}
             action = actions.get(event.key())
