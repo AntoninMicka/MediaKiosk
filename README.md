@@ -214,6 +214,43 @@ Skript vytvoří skupinu `mediakiosk-input`, přidá aktuální účet a nainsta
 - Touchpad: jeden prst relativní pohyb, dva prsty svislý/vodorovný scroll. Levé/Pravé jsou stisk/uvolnění; pro drag zapni „Držet levé“, proveď pohyb a tlačítko znovu vypni. Fyzická myš může ovládat tutéž plochu tažením.
 - Změna režimu/aplikace, návrat z TV, skrytí ovladače a ukončení uvolňují držené klávesy i tlačítka. Kontrola fokusu každých 200 ms uvolní vstupy při přechodu do jiného okna než kiosk nebo vybraný cíl. Chyba zařízení uzavře virtuální zařízení.
 
+### Domácnost (Smart Home Qt, první fáze)
+
+V **Nastavení → Aplikace → Domácnost (Qt)** vyber instalovaný spouštěč
+`~/.local/share/smart-home-terminal/launch` nebo přímo binární soubor
+`smart-home-terminal`. Přidá se volitelná záložka **Domácnost** s argumenty
+`["--hosted", "--screen", "unlimited"]`, zachováním relace a možností přesunu na TV.
+Nejdříve aktualizuj / sestav smart-home terminál s podporou `--hosted`.
+Výběr souboru je místní pro zařízení, na kterém běží kiosk; žádná vzdálená
+instalace ani přihlášení se tím neprovádí.
+
+Dashboard zůstává samostatnou aplikací. Na **X11** se jeho okno umístí přesně
+do obsahové plochy kiosku, takže lišta a master hlasitost zůstávají dostupné.
+Při přepnutí záložky se okna skryjí, při návratu obnoví stejná instance.
+**TV → / ← Zpět** přesouvá tutéž instanci. Okna přihlášení se hledají i za
+foreground spouštěčem AppStewardu a patří ke stejnému spravovanému stromu procesů.
+Virtuální klávesnice posílá vstup pouze při jednom viditelném okně; při více
+oknech je cílení pozastavené. Touchpad má stejná omezení jako u ostatních
+externích aplikací. Na Waylandu automatické umístění a cílení není implementované.
+
+Pro instalaci spravovanou AppStewardem použij její stabilní spouštěč, který
+vybere správnou instanci a její credentials. Samotné `appsteward run` navíc
+nespouštěj souběžně s kioskem. Kiosk před spuštěním Domácnosti odstraní vlastní
+`APP_*` a HA proměnné a obnoví standardní uživatelské XDG adresáře; vybraný
+spouštěč pak nastaví prostředí své instance. Credentials se nekopírují do konfigurace
+kiosku. Přímý binární soubor použije samostatnou uživatelskou konfiguraci Smart Home.
+Aktualizace dashboardu zůstává úkolem smart-home / AppStewardu.
+
+Příklad pro lokální vývoj: sestav `../smart-home/build/terminal/smart-home-terminal`
+a vyber tento soubor v nastavení. Pro kontrolu bez HA přidej do argumentů
+`--offline`; živé přihlášení proveď ve Smart Home. Pokud terminál hlásí neznámý
+přepínač `--hosted`, vybraný spouštěč stále používá starší sestavení.
+
+Ověření na cíli: otevření a přihlášení, přepnutí na jinou záložku a zpět bez
+nové instance, změna velikosti, přesun na TV a návrat, odpojení HDMI a ukončení
+kiosku bez zbylých procesů. Lokální automatické testy nenahrazují ověření X11,
+dotyku a skutečného HA na Raspberry Pi.
+
 ### Externí aplikace
 
 Nastavení → Aplikace → Externí aplikace: vyplň spustitelný soubor a argumenty jako JSON pole, například executable `/usr/bin/chromium` a argumenty:

@@ -94,6 +94,10 @@ class MainWindow(QMainWindow):
         self.apply_apps()
         QApplication.instance().screenAdded.connect(self.screens_changed); QApplication.instance().screenRemoved.connect(self.screen_removed)
         self.setStyleSheet('''QMainWindow,QWidget{background:#181b20;color:#e5e9ef;font-size:15px;} QPushButton{background:#303742;border:1px solid #49515d;border-radius:5px;padding:6px;min-height:30px;} QPushButton:checked{background:#33577c;} QPushButton:disabled{color:#777;background:#24272c;} QLineEdit,QComboBox,QSpinBox,QListWidget{background:#222832;border:1px solid #49515d;padding:4px;} QSlider::groove:vertical{background:#353e49;width:10px;border-radius:5px;} QSlider::handle:vertical{background:#89b7e5;height:22px;margin:0 -7px;border-radius:7px;}''')
+    def moveEvent(self,event):
+        super().moveEvent(event)
+        current=getattr(self,'current',None)
+        if isinstance(current,ExternalApplication):QTimer.singleShot(0,current.place_window)
     def poll_tv_power(self):
         cec=self.cfg.get('cec',{})
         if not self.shutting and self.external and cec.get('monitorPower') and cec.get('device'):
@@ -176,8 +180,8 @@ class MainWindow(QMainWindow):
         if isinstance(self.current,LiveTvPage):return False
         if not isinstance(self.current,ExternalApplication):self.current.view.setFocus()
         if isinstance(self.current,ExternalApplication):
-            windows=command('xdotool','search','--onlyvisible','--pid',str(self.current.process.processId()))
-            if not target or not windows or windows.splitlines()!=[str(target)]:
+            windows=self.current.visible_windows()
+            if not target or windows!={target}:
                 self.remote.status.setText('Cílení pozastaveno: proces nemá právě jedno viditelné okno.'); return False
         if isinstance(self.current,ExternalApplication):
             geometry=command('xdotool','getwindowgeometry','--shell',str(target))

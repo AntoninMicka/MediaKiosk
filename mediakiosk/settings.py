@@ -2,10 +2,11 @@ import json
 from copy import deepcopy
 from PySide6.QtWidgets import (QDialog,QDialogButtonBox,QVBoxLayout,QHBoxLayout,QFormLayout,
     QWidget,QTabWidget,QListWidget,QListWidgetItem,QPushButton,QLineEdit,QCheckBox,QComboBox,
-    QSpinBox,QLabel,QMessageBox,QInputDialog,QApplication,QPlainTextEdit)
+    QSpinBox,QLabel,QMessageBox,QInputDialog,QApplication,QPlainTextEdit,QFileDialog)
 from PySide6.QtCore import Qt
 from .config import catalog,new_app,validate
 from .cec import CecController
+from .smart_home import smart_home_app, suggested_launcher
 
 class SettingsDialog(QDialog):
     def __init__(self,cfg,parent=None):
@@ -20,7 +21,7 @@ class SettingsDialog(QDialog):
         left=QVBoxLayout(); layout.addLayout(left,1)
         self.items=QListWidget(); left.addWidget(self.items)
         self.items.currentRowChanged.connect(self.select)
-        for title,fn in [('Z katalogu',self.add_catalog),('Vlastní URL',self.add_custom),('Externí aplikace',self.add_external),('↑ Nahoru',lambda:self.move(-1)),('↓ Dolů',lambda:self.move(1)),('Odstranit',self.remove)]:
+        for title,fn in [('Z katalogu',self.add_catalog),('Vlastní URL',self.add_custom),('Externí aplikace',self.add_external),('Domácnost (Qt)',self.add_smart_home),('↑ Nahoru',lambda:self.move(-1)),('↓ Dolů',lambda:self.move(1)),('Odstranit',self.remove)]:
             b=QPushButton(title); b.clicked.connect(fn); left.addWidget(b)
         right=QWidget(); form=QFormLayout(right); layout.addWidget(right,2)
         self.name=QLineEdit(); self.url=QLineEdit(); self.icon=QLineEdit()
@@ -100,6 +101,14 @@ class SettingsDialog(QDialog):
                 try:args=json.loads(self.arguments.text())
                 except ValueError:args=None
                 self.apps[self.index].update(executable=self.executable.text().strip(),arguments=args)
+    def add_smart_home(self):
+        executable,_=QFileDialog.getOpenFileName(self,'Spouštěč Smart Home (Qt)',suggested_launcher())
+        if not executable:return
+        from pathlib import Path
+        import os
+        if not Path(executable).is_file() or not os.access(executable,os.X_OK):
+            QMessageBox.warning(self,'Domácnost','Vyber spustitelný soubor Smart Home nebo jeho instalovaný spouštěč.');return
+        self.commit(); self.apps.append(smart_home_app(executable)); self.refresh(len(self.apps)-1)
     def add_external(self):
         self.commit(); a=new_app(); a.update(type='external',name='Externí aplikace',executable='',arguments=[])
         self.apps.append(a); self.refresh(len(self.apps)-1)

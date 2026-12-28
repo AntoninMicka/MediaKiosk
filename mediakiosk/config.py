@@ -48,6 +48,8 @@ def validate(cfg):
         ids.add(a['id'])
         if not a['name'].strip() or a.get('type') not in ('web','external'):
             raise ValueError('Neplatný název nebo typ aplikace.')
+        if a.get('integration') not in (None,'smart-home') or (a.get('integration') and a['type']!='external'):
+            raise ValueError('Neplatná integrace aplikace.')
         if a['type']=='web' and not valid_url(a['url']):
             raise ValueError('Neplatná webová URL.')
         if a['type']=='external':

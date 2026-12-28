@@ -49,7 +49,8 @@ class ExternalApplication(QWidget):
         controls=QHBoxLayout(); root.addLayout(controls)
         for label,fn in [('Spustit',self.start),('Ukončit',self.stop),('Restartovat',self.restart)]:
             b=QPushButton(label); b.clicked.connect(fn); controls.addWidget(b)
-        root.addWidget(QLabel('Externí okno spravuje správce oken. DRM ověř přímo v prohlížeči; dostupnost není garantována.'))
+        self.help=QLabel('Externí okno spravuje správce oken. DRM ověř přímo v prohlížeči; dostupnost není garantována.')
+        self.help.setWordWrap(True); root.addWidget(self.help)
         root.addStretch()
         self.process.errorOccurred.connect(self.failed)
         self.process.started.connect(lambda:self.status.setText('Spuštěno; čekám na okno aplikace.'))
@@ -75,6 +76,17 @@ class ExternalApplication(QWidget):
             if self.isVisible():self.set_external(bool(self.property('external')))
         elif len(ids)>1:self.status.setText('Více oken: cílení je pozastaveno. Zavři vedlejší okna.')
         else:self.status.setText('Čekám na vlastní okno procesu. U prohlížeče použij samostatný profil.')
+    def visible_windows(self):
+        output=command('xdotool','search','--onlyvisible','--pid',str(self.process.processId()))
+        return {int(value) for value in output.splitlines() if value.isdecimal()} if output else set()
+    def park(self):
+        if self.target:park_window(self.target)
+    def resizeEvent(self,event):
+        super().resizeEvent(event)
+        QTimer.singleShot(0,self.place_window)
+    def moveEvent(self,event):
+        super().moveEvent(event)
+        QTimer.singleShot(0,self.place_window)
     def set_external(self,external):
         self.setProperty('external',external)
         QTimer.singleShot(0,self.place_window)
