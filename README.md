@@ -268,9 +268,10 @@ V **Nastavení → Živá TV → Zobrazovat záložku Živá TV** lze zapnout
 samostatnou položku ve spodní liště. Ve výchozím stavu je vypnutá; platí to
 i pro starší konfigurace bez sekce `liveTV`.
 Na malém displeji je ovládání ve výchozím stavu skryté. Dotyk obrazu
-vyvolá překrytí; dotyk volné plochy jej opět skryje. Ovládací prvky
+vyvolá překrytí; dotyk volné plochy nebo tlačítko **← Zpět k obrazu**
+jej opět skryje. Toto tlačítko je pouze v překrytí na malém displeji. Ovládací prvky
 a pořady reagují na dotyk vlastní akcí a překrytí nezavírají.
-Vlevo je EPG, vpravo seznam kanálů. Nahoře lze přepnout **Seznam /
+Vlevo je EPG, vpravo seznam kanálů. Nahoře jsou tři tlačítka vedle sebe: **Seznam /
 Detail kanálu / Detail pořadu**. Seznam zobrazuje časovou osu zarovnanou
 s řádky kanálů a značku **Teď**. Tažením po ose lze procházet čas,
 tlačítko **Teď** obnoví aktuální výřez. Klepnutí na pořad otevře jeho detail.

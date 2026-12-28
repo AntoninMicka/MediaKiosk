@@ -3,7 +3,7 @@ from datetime import datetime
 import time
 from PySide6.QtCore import Qt, QObject, Signal, QEvent, QRectF, QTimer
 from PySide6.QtGui import QPainter, QColor, QPen
-from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QPushButton, QComboBox, QStackedWidget
+from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QPushButton, QButtonGroup, QStackedWidget
 
 
 class ChannelSelection(QObject):
@@ -173,10 +173,20 @@ class LiveTvControls(QWidget):
         root.setSpacing(4)
         root.setColumnStretch(0, 1)
         root.setRowStretch(1, 1)
-        self.mode = QComboBox()
-        self.mode.addItems(['Seznam', 'Detail kanálu', 'Detail pořadu'])
-        self.mode.setMinimumHeight(40)
-        root.addWidget(self.mode, 0, 0)
+        modes = QHBoxLayout()
+        modes.setSpacing(4)
+        self.mode_buttons = []
+        self.mode_group = QButtonGroup(self)
+        self.mode_group.setExclusive(True)
+        for index, title in enumerate(['Seznam', 'Detail kanálu', 'Detail pořadu']):
+            button = QPushButton(title)
+            button.setCheckable(True)
+            button.setMinimumHeight(40)
+            self.mode_group.addButton(button, index)
+            self.mode_buttons.append(button)
+            modes.addWidget(button, 1)
+        self.mode_buttons[0].setChecked(True)
+        root.addLayout(modes, 0, 0)
         self.pages = QStackedWidget()
         self.timeline = EpgTimeline(self)
         self.timeline_header = TimelineHeader(self)
@@ -197,7 +207,7 @@ class LiveTvControls(QWidget):
         self.event_detail.setWordWrap(True)
         self.event_detail.setAlignment(Qt.AlignmentFlag.AlignTop)
         self.pages.addWidget(self.event_detail)
-        self.mode.currentIndexChanged.connect(self.pages.setCurrentIndex)
+        self.mode_group.idClicked.connect(self.pages.setCurrentIndex)
         self.timeline.eventSelected.connect(self.show_event)
         self.timeline.backgroundTapped.connect(self.backgroundTapped)
         root.addWidget(self.pages, 1, 0)
@@ -209,6 +219,9 @@ class LiveTvControls(QWidget):
         self.red_button.setEnabled(False)
         self.red_button.setToolTip('HbbTV zatím není připojené; vyžaduje samostatnou podporu.')
         bottom.addWidget(self.red_button, 1)
+        self.back_button = QPushButton('← Zpět k obrazu')
+        self.back_button.hide()
+        bottom.addWidget(self.back_button)
         root.addLayout(bottom, 2, 0)
         self.actions = {}
         for action, label, step, row in [('previous', '▲', -1, 0), ('next', '▼', 1, 2)]:
@@ -242,7 +255,8 @@ class LiveTvControls(QWidget):
         begin = datetime.fromtimestamp(programme['start']).strftime('%d.%m. %H:%M')
         stop = datetime.fromtimestamp(programme['stop']).strftime('%H:%M')
         self.event_detail.setText(f"{channel['name']}\n\n{programme.get('title', 'Bez názvu')}\n{begin}–{stop}\n\n{programme.get('description', 'Popis není dostupný.')}")
-        self.mode.setCurrentIndex(2)
+        self.mode_buttons[2].setChecked(True)
+        self.pages.setCurrentIndex(2)
 
     def set_model(self, model):
         if self.model is model:
@@ -308,6 +322,8 @@ class LiveTvPage(QWidget):
         self.external = False
         self.video.installEventFilter(self)
         self.controls.backgroundTapped.connect(self.toggle_controls)
+        self.controls.back_button.setVisible(True)
+        self.controls.back_button.clicked.connect(lambda: self.show_controls(False))
 
     def eventFilter(self, watched, event):
         if watched is self.video and event.type() == QEvent.Type.MouseButtonRelease and event.button() == Qt.MouseButton.LeftButton:
@@ -323,4 +339,5 @@ class LiveTvPage(QWidget):
 
     def set_external(self, external):
         self.external = external
+        self.controls.back_button.setVisible(not external)
         self.show_controls(False)
