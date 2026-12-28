@@ -202,12 +202,16 @@ class LiveTvControls(QWidget):
         self.program.setWordWrap(True)
         self.program.setAlignment(Qt.AlignmentFlag.AlignTop)
         self.pages.addWidget(self.program)
-        self.event_detail = QLabel('Vyber pořad v časové ose.')
+        self.explicit_event = None
+        self.detail_channel_id = None
+        self.event_detail = QLabel()
         self.event_detail.setTextFormat(Qt.TextFormat.PlainText)
         self.event_detail.setWordWrap(True)
         self.event_detail.setAlignment(Qt.AlignmentFlag.AlignTop)
         self.pages.addWidget(self.event_detail)
         self.mode_group.idClicked.connect(self.pages.setCurrentIndex)
+        self.mode_group.idClicked.connect(lambda index: self.refresh_event_detail())
+        self.timeline.timer.timeout.connect(self.refresh_event_detail)
         self.timeline.eventSelected.connect(self.show_event)
         self.timeline.backgroundTapped.connect(self.backgroundTapped)
         root.addWidget(self.pages, 1, 0)
@@ -251,18 +255,46 @@ class LiveTvControls(QWidget):
         self.timeline.offset = 0
         self.timeline.update()
 
-    def show_event(self, channel, programme):
+    def render_event(self, channel, programme):
         begin = datetime.fromtimestamp(programme['start']).strftime('%d.%m. %H:%M')
         stop = datetime.fromtimestamp(programme['stop']).strftime('%H:%M')
         self.event_detail.setText(f"{channel['name']}\n\n{programme.get('title', 'Bez názvu')}\n{begin}–{stop}\n\n{programme.get('description', 'Popis není dostupný.')}")
+
+    def show_event(self, channel, programme):
+        self.explicit_event = (channel, programme)
+        self.render_event(channel, programme)
         self.mode_buttons[2].setChecked(True)
         self.pages.setCurrentIndex(2)
+
+    def refresh_event_detail(self):
+        channel = self.model.channels[self.model.index] if self.model.index >= 0 else None
+        channel_id = channel['id'] if channel else None
+        if channel_id != self.detail_channel_id:
+            self.explicit_event = None
+            self.detail_channel_id = channel_id
+        if self.explicit_event is not None:
+            self.render_event(*self.explicit_event)
+            return
+        if channel is None:
+            self.event_detail.setText('Aktuální pořad není dostupný.\n\nTV zdroj není připojený.')
+            return
+        now = self.timeline.clock()
+        for programme in channel.get('events', []):
+            begin, stop = programme.get('start'), programme.get('stop')
+            if isinstance(begin, (int, float)) and isinstance(stop, (int, float)) and begin <= now < stop:
+                self.render_event(channel, programme)
+                return
+        title = channel.get('now')
+        self.event_detail.setText(f"{channel['name']}\n\n{title}\n\nPodrobnosti pořadu nejsou dostupné."
+                                 if title else f"{channel['name']}\n\nAktuální pořad není dostupný v EPG.")
 
     def set_model(self, model):
         if self.model is model:
             return
         if self.model is not None:
             self.model.changed.disconnect(self.refresh)
+        self.explicit_event = None
+        self.detail_channel_id = None
         self.model = model
         model.changed.connect(self.refresh)
         self.refresh()
@@ -302,6 +334,7 @@ class LiveTvControls(QWidget):
             button.setToolTip(button.text() if valid else '')
         self.actions['previous'].setEnabled(self.model.index > 0)
         self.actions['next'].setEnabled(0 <= self.model.index < len(self.model.channels) - 1)
+        self.refresh_event_detail()
         self.timeline.update()
 
 

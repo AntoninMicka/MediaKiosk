@@ -274,7 +274,9 @@ a pořady reagují na dotyk vlastní akcí a překrytí nezavírají.
 Vlevo je EPG, vpravo seznam kanálů. Nahoře jsou tři tlačítka vedle sebe: **Seznam /
 Detail kanálu / Detail pořadu**. Seznam zobrazuje časovou osu zarovnanou
 s řádky kanálů a značku **Teď**. Tažením po ose lze procházet čas,
-tlačítko **Teď** obnoví aktuální výřez. Klepnutí na pořad otevře jeho detail.
+tlačítko **Teď** obnoví aktuální výřez. Klepnutí na pořad otevře jeho detail. Bez explicitního výběru se v detailu
+zobrazuje právě vysílaný pořad aktuálního kanálu. Přepnutí kanálu zruší
+explicitní výběr a detail opět sleduje aktuální vysílání.
 Dole je místo pro červené tlačítko (HbbTV zatím není připojené).
 Aktuálně vybraný kanál je uprostřed alespoň pěti pozic; na vyšším displeji
 se zobrazí více pozic. Nad seznamem a pod ním jsou tlačítka pro předchozí

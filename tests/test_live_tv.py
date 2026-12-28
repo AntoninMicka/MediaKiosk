@@ -159,3 +159,29 @@ class LiveTvTests(unittest.TestCase):
         QTest.mouseClick(page.controls.actions['next'], Qt.MouseButton.LeftButton)
         self.assertFalse(page.controls.isHidden())
         self.assertEqual(page.selection.index, 4)
+
+    def test_programme_detail_defaults_to_live_event_and_tracks_channel_and_time(self):
+        controls = LiveTvControls()
+        self.addCleanup(controls.close)
+        controls.timeline.clock = lambda: 1000
+        current = {'title': 'Právě běží', 'start': 900, 'stop': 1100, 'description': 'Aktuální popis'}
+        future = {'title': 'Budoucí pořad', 'start': 1100, 'stop': 1300}
+        other = {'title': 'Jiný kanál nyní', 'start': 900, 'stop': 1400}
+        controls.model.set_channels([{'id': 'a', 'name': 'Kanál A', 'events': [future, current]},
+                                     {'id': 'b', 'name': 'Kanál B', 'events': [other]}])
+        controls.mode_buttons[2].click()
+        self.assertIn('Aktuální popis', controls.event_detail.text())
+        controls.show_event(controls.model.channels[0], future)
+        controls.refresh()
+        self.assertIn('Budoucí pořad', controls.event_detail.text())
+        controls.model.select(1)
+        self.assertIn('Jiný kanál nyní', controls.event_detail.text())
+        controls.model.select(0)
+        controls.timeline.clock = lambda: 1100
+        controls.timeline.timer.timeout.emit()
+        self.assertIn('Budoucí pořad', controls.event_detail.text())
+        controls.timeline.clock = lambda: 1400
+        controls.timeline.timer.timeout.emit()
+        self.assertIn('Aktuální pořad není dostupný', controls.event_detail.text())
+        controls.model.set_channels([])
+        self.assertIn('TV zdroj není připojený', controls.event_detail.text())
