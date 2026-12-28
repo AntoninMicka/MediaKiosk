@@ -5,6 +5,8 @@ from unittest.mock import Mock
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 try:
     from PySide6.QtWidgets import QApplication, QWidget, QVBoxLayout, QStackedWidget
+    from PySide6.QtCore import Qt, QPoint, QPointF, QEvent
+    from PySide6.QtGui import QMouseEvent
     from mediakiosk.live_tv import LiveTvPage, LiveTvControls
     from mediakiosk.window import MainWindow
     from mediakiosk.settings import SettingsDialog
@@ -12,6 +14,17 @@ try:
     QT = True
 except ImportError:
     QT = False
+
+
+class QTest:
+    @staticmethod
+    def mouseClick(widget, button, pos=None):
+        pos = QPointF(pos if pos is not None else widget.rect().center())
+        for kind, buttons in [(QEvent.Type.MouseButtonPress, button),
+                              (QEvent.Type.MouseButtonRelease, Qt.MouseButton.NoButton)]:
+            event = QMouseEvent(kind, pos, QPointF(widget.mapToGlobal(pos.toPoint())),
+                                button, buttons, Qt.KeyboardModifier.NoModifier)
+            QApplication.sendEvent(widget, event)
 
 
 @unittest.skipUnless(QT, 'Qt unavailable')
@@ -52,7 +65,7 @@ class LiveTvTests(unittest.TestCase):
         self.assertIs(stack.currentWidget(), local)
         self.assertIs(page.parentWidget(), local)
         self.assertTrue(page.controls.isHidden())
-        self.assertFalse(page.overlay_toggle.isHidden())
+        self.assertFalse(hasattr(page, "overlay_toggle"))
 
     def test_channel_selection_stays_centered_and_shared(self):
         page = LiveTvPage({'id': 'live-tv'})
@@ -83,12 +96,59 @@ class LiveTvTests(unittest.TestCase):
         page.resize(900, 480); page.show(); self.app.processEvents()
         self.assertEqual(page.video.geometry(), page.contentsRect())
         self.assertTrue(page.controls.isHidden())
-        page.overlay_toggle.click(); self.app.processEvents()
+        QTest.mouseClick(page.video, Qt.MouseButton.LeftButton); self.app.processEvents()
         self.assertFalse(page.controls.isHidden())
         self.assertTrue(page.video.geometry().contains(page.controls.geometry()))
-        page.overlay_toggle.click()
+        QTest.mouseClick(page.controls.program, Qt.MouseButton.LeftButton)
         self.assertTrue(page.controls.isHidden())
         page.set_external(True)
-        self.assertTrue(page.overlay_toggle.isHidden())
+        self.assertFalse(hasattr(page, "overlay_toggle"))
         page.show_controls(True)
         self.assertTrue(page.controls.isHidden())
+
+    def test_epg_grid_alignment_event_details_and_time_navigation(self):
+        import time
+        controls = LiveTvControls()
+        self.addCleanup(controls.close)
+        now = time.time()
+        event = {'id': 'event-1', 'title': 'Testovací pořad', 'start': now - 600,
+                 'stop': now + 1800, 'description': 'Podrobný popis pořadu.'}
+        controls.model.set_channels([{'id': str(i), 'name': f'Kanál {i}',
+                                     'events': [event]} for i in range(9)], '4')
+        controls.resize(1000, 500); controls.show(); self.app.processEvents()
+        timeline = controls.timeline
+        self.assertTrue(timeline.hits)
+        middle = controls.rows[len(controls.rows)//2]
+        row_y = timeline.mapFromGlobal(middle.mapToGlobal(QPoint(0, 0))).y()
+        rect, channel, programme = next(hit for hit in timeline.hits if hit[1]['id'] == '4')
+        self.assertAlmostEqual(rect.center().y(), row_y + middle.height()/2, delta=1)
+        QTest.mouseClick(timeline, Qt.MouseButton.LeftButton, pos=rect.center().toPoint())
+        self.assertEqual(controls.mode.currentText(), 'Detail pořadu')
+        self.assertIn('Podrobný popis pořadu.', controls.event_detail.text())
+        self.assertEqual(controls.model.index, 4)
+        controls.mode.setCurrentIndex(1)
+        self.assertIs(controls.pages.currentWidget(), controls.program)
+        controls.mode.setCurrentIndex(0)
+        self.app.processEvents()
+        start = QPointF(timeline.rect().center())
+        stop = start + QPointF(100, 0)
+        QApplication.sendEvent(timeline, QMouseEvent(QEvent.Type.MouseButtonPress, start,
+            Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier))
+        QApplication.sendEvent(timeline, QMouseEvent(QEvent.Type.MouseMove, stop,
+            Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier))
+        QApplication.sendEvent(timeline, QMouseEvent(QEvent.Type.MouseButtonRelease, stop,
+            Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier))
+        self.assertLess(timeline.offset, 0)
+        self.assertEqual(controls.mode.currentIndex(), 0)
+        controls.reset_time()
+        self.assertEqual(timeline.offset, 0)
+
+    def test_touching_control_does_not_hide_overlay(self):
+        page = LiveTvPage({'id': 'live-tv'})
+        self.addCleanup(page.close)
+        page.selection.set_channels([{'id': str(i), 'name': str(i)} for i in range(8)], '3')
+        page.resize(1000, 500); page.show(); self.app.processEvents()
+        QTest.mouseClick(page.video, Qt.MouseButton.LeftButton)
+        QTest.mouseClick(page.controls.actions['next'], Qt.MouseButton.LeftButton)
+        self.assertFalse(page.controls.isHidden())
+        self.assertEqual(page.selection.index, 4)

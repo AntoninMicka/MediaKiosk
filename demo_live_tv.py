@@ -2,6 +2,7 @@
 """Standalone frontend demo: no tuner, audio changes or saved configuration."""
 import argparse
 import sys
+import time
 from pathlib import Path
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QStackedWidget
@@ -31,8 +32,19 @@ def main():
     remote = LiveTvControls(model=page.selection)
     stack.addWidget(page); stack.addWidget(remote)
     names = ['ČT1', 'ČT2', 'ČT24', 'ČT sport', 'Nova', 'Prima', 'ČT :D / art', 'CNN Prima NEWS', 'Seznam.cz TV']
-    page.selection.set_channels([{'id':str(i),'name':name,'now':'Ukázkový pořad · 18:00–19:00',
-                                   'next':'Další ukázkový pořad · 19:00–20:00'} for i,name in enumerate(names)], '3')
+    now = time.time()
+    channels = []
+    for i, name in enumerate(names):
+        events = []
+        start = now - 5400 + i * 180
+        for j, (title, duration) in enumerate([('Ranní program', 2700), ('Ukázkový pořad', 3600), ('Další pořad', 1800), ('Večerní program', 5400)]):
+            events.append({'id': f'{i}-{j}', 'title': title, 'start': start, 'stop': start + duration,
+                           'description': 'Ukázkový popis pořadu pro ověření detailu. Nejde o skutečný televizní program.'})
+            start += duration
+        channels.append({'id': str(i), 'name': name, 'events': events,
+                         'description': 'Ukázkový televizní kanál',
+                         'now': 'Ukázkový pořad', 'next': 'Další pořad'})
+    page.selection.set_channels(channels, '3')
     def update_title():
         name = page.selection.channels[page.selection.index]['name']
         page.video.setText(f'{name}\n\nUkázková plocha obrazu\nBez živého vysílání')
@@ -54,7 +66,7 @@ def main():
         args.screenshots.mkdir(parents=True, exist_ok=True)
         app.processEvents()
         window.grab().save(str(args.screenshots / 'live-tv-local.png'))
-        page.overlay_toggle.click(); app.processEvents()
+        page.show_controls(True); app.processEvents()
         window.grab().save(str(args.screenshots / 'live-tv-overlay.png'))
         toggle(); app.processEvents()
         window.grab().save(str(args.screenshots / 'live-tv-remote.png'))

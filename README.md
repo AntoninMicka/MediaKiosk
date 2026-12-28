@@ -267,10 +267,14 @@ balíčky obsahují šablonu.
 V **Nastavení → Živá TV → Zobrazovat záložku Živá TV** lze zapnout
 samostatnou položku ve spodní liště. Ve výchozím stavu je vypnutá; platí to
 i pro starší konfigurace bez sekce `liveTV`.
-Na malém displeji je ovládání ve výchozím stavu skryté. Tlačítko
-**Ovládání / EPG** vyvolá překrytí přes obraz, **Skrýt ovládání** jej zavře.
-Vlevo je EPG vybraného kanálu a místo pro červené tlačítko (HbbTV zatím
-není připojené), vpravo je seznam kanálů.
+Na malém displeji je ovládání ve výchozím stavu skryté. Dotyk obrazu
+vyvolá překrytí; dotyk volné plochy jej opět skryje. Ovládací prvky
+a pořady reagují na dotyk vlastní akcí a překrytí nezavírají.
+Vlevo je EPG, vpravo seznam kanálů. Nahoře lze přepnout **Seznam /
+Detail kanálu / Detail pořadu**. Seznam zobrazuje časovou osu zarovnanou
+s řádky kanálů a značku **Teď**. Tažením po ose lze procházet čas,
+tlačítko **Teď** obnoví aktuální výřez. Klepnutí na pořad otevře jeho detail.
+Dole je místo pro červené tlačítko (HbbTV zatím není připojené).
 Aktuálně vybraný kanál je uprostřed alespoň pěti pozic; na vyšším displeji
 se zobrazí více pozic. Nad seznamem a pod ním jsou tlačítka pro předchozí
 a další kanál. Na koncích seznamu zůstávají volné pozice, aby výběr zůstal
