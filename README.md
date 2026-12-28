@@ -267,7 +267,11 @@ balíčky obsahují šablonu.
 V **Nastavení → Živá TV → Zobrazovat záložku Živá TV** lze zapnout
 samostatnou položku ve spodní liště. Ve výchozím stavu je vypnutá; platí to
 i pro starší konfigurace bez sekce `liveTV`.
-Na malém displeji obsahuje plochu obrazu a panel stanic/programu. Po přesunu
+Na malém displeji je seznam kanálů překrytý přes pravou stranu obrazu.
+Aktuálně vybraný kanál je uprostřed alespoň pěti pozic; na vyšším displeji
+se zobrazí více pozic. Nad seznamem a pod ním jsou tlačítka pro předchozí
+a další kanál. Na koncích seznamu zůstávají volné pozice, aby výběr zůstal
+uprostřed. Hlasitost ovládá stávající master kiosku. Po přesunu
 pomocí **TV →** zůstane na malém displeji vlastní ovládací panel Živé TV;
 na velké obrazovce je pouze plocha obrazu. **← Zpět** obsah vrátí.
 Jde zatím o frontend: Tvheadend, ladění, EPG ani přehrávač nejsou připojené.

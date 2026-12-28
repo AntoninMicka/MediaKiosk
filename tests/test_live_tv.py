@@ -45,10 +45,40 @@ class LiveTvTests(unittest.TestCase):
         self.assertIs(stack.currentWidget(), remote)
         self.assertIs(page.parentWidget(), tv)
         self.assertTrue(page.controls.isHidden())
-        self.assertFalse(remote.channels.isEnabled())
+        self.assertTrue(all(not row.isEnabled() for row in remote.rows))
         self.assertTrue(all(not b.isEnabled() for b in remote.actions.values()))
         window.external = False
         MainWindow.place_content(window)
         self.assertIs(stack.currentWidget(), local)
         self.assertIs(page.parentWidget(), local)
         self.assertFalse(page.controls.isHidden())
+
+    def test_channel_selection_stays_centered_and_shared(self):
+        page = LiveTvPage({'id': 'live-tv'})
+        remote = LiveTvControls(model=page.selection)
+        self.addCleanup(page.close); self.addCleanup(remote.close)
+        channels = [{'id': str(i), 'name': f'Kanál {i}'} for i in range(12)]
+        page.selection.set_channels(channels, '6')
+        for controls in (page.controls, remote):
+            self.assertGreaterEqual(len(controls.rows), 5)
+            self.assertEqual(controls.rows[len(controls.rows)//2].text(), 'Kanál 6')
+        remote.actions['next'].click()
+        self.assertEqual(page.controls.rows[len(page.controls.rows)//2].text(), 'Kanál 7')
+        page.controls.rows[len(page.controls.rows)//2 - 2].click()
+        self.assertEqual(page.selection.index, 5)
+        remote.resize(300, 600); remote.show(); self.app.processEvents()
+        self.assertGreater(len(remote.rows), 5)
+        self.assertEqual(remote.rows[len(remote.rows)//2].text(), 'Kanál 5')
+        page.selection.select(0)
+        self.assertFalse(remote.actions['previous'].isEnabled())
+        self.assertEqual(remote.rows[len(remote.rows)//2].text(), 'Kanál 0')
+        self.assertFalse(remote.rows[0].isEnabled())
+        page.selection.set_channels([])
+        self.assertTrue(all(not row.isEnabled() for row in remote.rows))
+
+    def test_controls_overlay_video(self):
+        page = LiveTvPage({'id': 'live-tv'})
+        self.addCleanup(page.close)
+        page.resize(900, 480); page.show(); self.app.processEvents()
+        self.assertEqual(page.video.geometry(), page.contentsRect())
+        self.assertTrue(page.video.geometry().contains(page.controls.geometry()))

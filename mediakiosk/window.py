@@ -252,6 +252,8 @@ class MainWindow(QMainWindow):
         self.pointer_context=None; self.pointer_position=None; self.pointer_bounds=None
         if self.current is None:return
         self.remote.set_touchpad_enabled(not isinstance(self.current,ExternalApplication))
+        if isinstance(self.current,LiveTvPage):
+            self.live_tv_remote.set_model(self.current.selection)
         self.empty.hide(); self.current.hide()
         if self.external:
             self.tv.layout.addWidget(self.current); self.current.set_external(True)
