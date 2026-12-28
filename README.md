@@ -452,3 +452,6 @@ V režimu pouze malého displeje funguje ovladač i nad místní živou TV:
 jeho tlačítka ▲/▼. Držení šipky opakuje volbu; na krajích se zastaví.
 OK/× při fokusu na obrazu otevře nebo zavře panel, při fokusu na tlačítku
 panelu provede jeho akci. Zpět panel zavře. TV překryvy zůstávají skryté.
+OK/× (Return i Enter) aktivuje také běžné tlačítko s fokusem, včetně
+spodní lišty aplikací po stisku ○. Držení OK akci neopakuje; modální
+dialogy si ponechávají vlastní pravidla potvrzení.

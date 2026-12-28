@@ -151,3 +151,53 @@ class RouterTests(unittest.TestCase):
         self.assertEqual(native.call_count, 3)
         native.assert_called_with('activate')
         self.event(Qt.Key.Key_Return, QEvent.Type.KeyRelease)
+
+    def test_home_then_enter_activates_launcher_button_once(self):
+        from PySide6.QtWidgets import QPushButton, QVBoxLayout
+        from mediakiosk.window import MainWindow
+        first = QPushButton('První aplikace', self.window)
+        second = QPushButton('Druhá aplikace', self.window)
+        first.setAutoDefault(False); second.setAutoDefault(False)
+        layout = QVBoxLayout(self.window); layout.addWidget(first); layout.addWidget(second)
+        window = SimpleNamespace(activateWindow=self.window.activateWindow,
+            buttons={'first': first, 'second': second}, selected='first',
+            current=None, control_app=None)
+        self.router.dispatch = lambda action: MainWindow.remote_action(window, action)
+        self.router.native_dispatch = lambda action: MainWindow.remote_navigation(window, action)
+        clicks = Mock()
+        first.clicked.connect(clicks)
+        self.window.resize(300, 180); self.app.processEvents()
+        def send(key, kind=QEvent.Type.KeyPress, repeat=False):
+            target = self.app.focusWidget() or self.window
+            QApplication.sendEvent(target, QKeyEvent(kind, key, Qt.KeyboardModifier.NoModifier, '', repeat))
+        send(Qt.Key.Key_Backspace)
+        send(Qt.Key.Key_Backspace, QEvent.Type.KeyRelease)
+        self.assertIs(self.app.focusWidget(), first)
+        send(Qt.Key.Key_Return)
+        send(Qt.Key.Key_Return, repeat=True)
+        send(Qt.Key.Key_Return, QEvent.Type.KeyRelease, repeat=True)
+        self.assertEqual(clicks.call_count, 1)
+        send(Qt.Key.Key_Return, QEvent.Type.KeyRelease)
+        send(Qt.Key.Key_Enter)
+        send(Qt.Key.Key_Enter, QEvent.Type.KeyRelease)
+        self.assertEqual(clicks.call_count, 2)
+        first.setEnabled(False)
+        second.setFocus(); self.app.processEvents()
+        second.clicked.connect(clicks)
+        send(Qt.Key.Key_Return)
+        send(Qt.Key.Key_Return, QEvent.Type.KeyRelease)
+        self.assertEqual(clicks.call_count, 3)
+
+    def test_enter_on_button_preserves_modal_dialog_rules(self):
+        from PySide6.QtWidgets import QPushButton, QVBoxLayout
+        from mediakiosk.window import MainWindow
+        dialog = QDialog(self.window)
+        button = QPushButton('Akce', dialog)
+        layout = QVBoxLayout(dialog); layout.addWidget(button)
+        self.router.native_dispatch = Mock()
+        dialog.setModal(True); dialog.show(); dialog.activateWindow()
+        button.setFocus(); self.app.processEvents()
+        event = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Return, Qt.KeyboardModifier.NoModifier)
+        self.assertFalse(self.router.eventFilter(button, event))
+        self.router.native_dispatch.assert_not_called()
+        dialog.close()
