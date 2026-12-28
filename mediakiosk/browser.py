@@ -3,6 +3,7 @@ from PySide6.QtCore import QUrl, Qt
 from PySide6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QPushButton,QLineEdit,QLabel,QDialog
 from PySide6.QtWebEngineCore import QWebEnginePage,QWebEngineProfile,QWebEngineSettings
 from PySide6.QtWebEngineWidgets import QWebEngineView
+from .live_tv import LiveTvPage
 from .web_media import WebMediaController
 from .config import valid_url
 from .external import ExternalApplication, park_window
@@ -70,7 +71,8 @@ class ApplicationManager:
     def get(self,id):
         if id not in self.widgets:
             spec=self.specs[id]
-            self.widgets[id]=ExternalApplication(spec,self.parking) if spec['type']=='external' else Browser(spec,self.profile,self.parking)
+            self.widgets[id]=(LiveTvPage(spec,self.parking) if spec['type']=='livetv' else
+                ExternalApplication(spec,self.parking) if spec['type']=='external' else Browser(spec,self.profile,self.parking))
         self.active=id; return self.widgets[id]
     def drop(self,id):
         w=self.widgets.pop(id,None)

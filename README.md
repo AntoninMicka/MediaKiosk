@@ -261,3 +261,14 @@ AppSteward kontrakt je verzovaný jako `deploy/appsteward.template.json`.
 Místní `deploy/appsteward.json` s hosty a cestami je ignorovaný Gitem;
 AppSteward jej při uložení prvního cíle vytvoří ze šablony. Distribuční
 balíčky obsahují šablonu.
+
+### Živá TV (příprava rozhraní)
+
+V **Nastavení → Živá TV → Zobrazovat záložku Živá TV** lze zapnout
+samostatnou položku ve spodní liště. Ve výchozím stavu je vypnutá; platí to
+i pro starší konfigurace bez sekce `liveTV`.
+Na malém displeji obsahuje plochu obrazu a panel stanic/programu. Po přesunu
+pomocí **TV →** zůstane na malém displeji vlastní ovládací panel Živé TV;
+na velké obrazovce je pouze plocha obrazu. **← Zpět** obsah vrátí.
+Jde zatím o frontend: Tvheadend, ladění, EPG ani přehrávač nejsou připojené.
+Ovládání stanic a přehrávání proto zůstává zakázané a seznam stanic je prázdný.

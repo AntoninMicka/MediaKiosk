@@ -29,6 +29,12 @@ class SettingsDialog(QDialog):
         for label,field in [('Název',self.name),('URL',self.url),('Executable',self.executable),('Argumenty (JSON)',self.arguments),('Ikona (text/emoji)',self.icon),('',self.enabled),('',self.keep),('',self.external)]: form.addRow(label,field)
         self.fields=right
         self.name.textChanged.connect(self.update_item)
+        live_tv=QWidget(); tabs.addTab(live_tv,'Živá TV'); tv_layout=QVBoxLayout(live_tv)
+        self.live_tv_enabled=QCheckBox('Zobrazovat záložku Živá TV')
+        self.live_tv_enabled.setChecked(cfg.get('liveTV',{}).get('enabled',False))
+        tv_layout.addWidget(self.live_tv_enabled)
+        info=QLabel('Živá TV má vlastní ovládání stanic při přesunu obrazu na TV. Připojení Tvheadendu a přehrávání zatím nejsou dostupné.')
+        info.setWordWrap(True); tv_layout.addWidget(info); tv_layout.addStretch()
         audio=QWidget(); tabs.addTab(audio,'Zvuk'); f=QFormLayout(audio)
         self.card=QLineEdit(cfg['audio']['card']); self.card.setPlaceholderText('Výchozí karta ALSA')
         self.control=QLineEdit(cfg['audio']['control']); self.limit=QSpinBox(); self.limit.setRange(1,100); self.limit.setSuffix(' %'); self.limit.setValue(cfg['audio']['maxVolume'])
@@ -132,6 +138,7 @@ class SettingsDialog(QDialog):
         self.cec.stop(); super().done(result)
     def accept(self):
         self.commit(); self.cfg['audio']={'card':self.card.text().strip(),'control':self.control.text().strip(),'maxVolume':self.limit.value(),'pulseSink':self.sink.text().strip(),'playbackDevice':self.pcm.text().strip()}
+        self.cfg['liveTV']={'enabled':self.live_tv_enabled.isChecked()}
         self.cfg['drm']={'widevinePath':self.widevine.text().strip()}
         self.cfg['display']={'local':self.local.currentData(),'external':self.tv.currentData()}
         self.cfg['hardware']={'device':self.encoder_device.text().strip(),'step':self.encoder_step.value(),'relativeCode':self.encoder_axis.value(),'muteCode':self.encoder_mute.value(),'invert':self.encoder_invert.isChecked()}

@@ -5,6 +5,7 @@ from PySide6.QtCore import Qt,QTimer,QSignalBlocker
 from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QGridLayout,QVBoxLayout,QHBoxLayout,
     QStackedWidget,QLabel,QPushButton,QSlider,QScrollArea,QMessageBox,QDialog,QSizePolicy,QFrame)
 from .browser import ApplicationManager
+from .live_tv import LiveTvPage, LiveTvControls
 from .audio import AudioManager
 from .settings import SettingsDialog
 from .config import save
@@ -49,6 +50,8 @@ class MainWindow(QMainWindow):
         self.input=InputManager(self.focus_target,pointer=self.pointer_target,motion=self.move_remote_pointer)
         self.remote=RemoteControlWidget(self.input,self.media_command); self.remote_title=self.remote.title
         self.content.addWidget(self.remote)
+        self.live_tv_remote=LiveTvControls()
+        self.content.addWidget(self.live_tv_remote)
         self.parking=QWidget(self); self.parking.hide()
         data_dir=Path(os.environ.get('XDG_DATA_HOME',str(Path.home()/'.local/share')))/'mediakiosk'/'browser'
         self.apps=ApplicationManager(self.parking,data_dir)
@@ -122,6 +125,7 @@ class MainWindow(QMainWindow):
     def media_command(self,code):
         if not self.external or self.current is None:return
         target=self.current
+        if isinstance(target,LiveTvPage):return
         if isinstance(target,ExternalApplication):
             self.input.key(code,True); self.input.key(code,False)
         else:
@@ -132,7 +136,7 @@ class MainWindow(QMainWindow):
         if not self.external or self.current is None:return None
         return self.current.target if isinstance(self.current,ExternalApplication) else int(self.tv.winId())
     def pointer_target(self):
-        if isinstance(self.current,ExternalApplication):return False
+        if isinstance(self.current,(ExternalApplication,LiveTvPage)):return False
         if not self.focus_target():return False
         target=self.target_id()
         geometry=command('xdotool','getwindowgeometry','--shell',str(target))
@@ -154,7 +158,7 @@ class MainWindow(QMainWindow):
             return True
         except (AttributeError,KeyError,ValueError):return False
     def move_remote_pointer(self,dx,dy):
-        if isinstance(self.current,ExternalApplication):return False
+        if isinstance(self.current,(ExternalApplication,LiveTvPage)):return False
         if self.pointer_bounds is None or self.pointer_position is None:return False
         gx,gy,width,height=self.pointer_bounds; x,y=self.pointer_position
         position=(max(gx,min(gx+width-1,x+dx)),max(gy,min(gy+height-1,y+dy)))
@@ -169,6 +173,7 @@ class MainWindow(QMainWindow):
     def focus_target(self):
         if not self.external or self.current is None or self.shutting:return False
         target=self.target_id()
+        if isinstance(self.current,LiveTvPage):return False
         if not isinstance(self.current,ExternalApplication):self.current.view.setFocus()
         if isinstance(self.current,ExternalApplication):
             windows=command('xdotool','search','--onlyvisible','--pid',str(self.current.process.processId()))
@@ -207,7 +212,13 @@ class MainWindow(QMainWindow):
         old=self.selected; was_external=self.external
         if self.current:
             self.apps.park(self.current,retain=True); self.current=None
-        self.apps.configure(self.cfg['applications'])
+        specs=list(self.cfg['applications'])
+        if self.cfg.get('liveTV',{}).get('enabled',False):
+            tv_id='live-tv'
+            while any(a['id']==tv_id for a in specs):tv_id+='_'
+            specs.append({'id':tv_id,'name':'Živá TV','icon':'▣','type':'livetv',
+                          'enabled':True,'keepAlive':True,'allowExternalDisplay':True})
+        self.apps.configure(specs)
         while self.bar_layout.count():
             item=self.bar_layout.takeAt(0)
             if item.widget():item.widget().deleteLater()
@@ -244,11 +255,11 @@ class MainWindow(QMainWindow):
         self.empty.hide(); self.current.hide()
         if self.external:
             self.tv.layout.addWidget(self.current); self.current.set_external(True)
-            self.remote_title.setText(f"{self.current.spec['name']} · TV"); self.content.setCurrentWidget(self.remote)
+            self.remote_title.setText(f"{self.current.spec['name']} · TV"); self.content.setCurrentWidget(self.live_tv_remote if isinstance(self.current,LiveTvPage) else self.remote)
         else:
             self.local_layout.addWidget(self.current,1); self.current.set_external(False); self.content.setCurrentWidget(self.local_page)
         self.current.show()
-        if self.external and not isinstance(self.current,ExternalApplication):self.current.view.setFocus()
+        if self.external and not isinstance(self.current,(ExternalApplication,LiveTvPage)):self.current.view.setFocus()
     def local_screen(self):
         screens=QApplication.screens(); name=self.cfg['display'].get('local','')
         if name:return next((s for s in screens if s.name()==name), None)

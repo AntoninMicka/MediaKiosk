@@ -51,5 +51,8 @@
   "cec": {
     "device": "",
     "monitorPower": false
+  },
+  "liveTV": {
+    "enabled": false
   }
 }

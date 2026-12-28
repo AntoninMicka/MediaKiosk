@@ -38,6 +38,9 @@ def valid_url(url):
 def validate(cfg):
     if not isinstance(cfg,dict) or cfg.get('version') != 1:
         raise ValueError('Nepodporovaný formát konfigurace.')
+    live_tv = cfg.get('liveTV', {})
+    if not isinstance(live_tv, dict) or type(live_tv.get('enabled', False)) is not bool:
+        raise ValueError('Neplatné nastavení živé TV.')
     ids = set()
     for a in cfg['applications']:
         if not re.fullmatch(r'[a-zA-Z0-9_-]+',a['id']) or a['id'] in ids:
