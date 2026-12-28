@@ -256,6 +256,21 @@ Pro test bez desktopu přidej `QT_QPA_PLATFORM=offscreen`.
 Regrese aktivace bez přihlášení v celém kiosku:
 `/usr/bin/python3 tests/smart_home_kiosk_smoke.py --library ../smart-home/build/terminal/libsmart-home-dashboard.so`.
 
+### Dashboard místo ovladače TV
+
+Při přesunu libovolné aplikace na TV zůstávají v dolní liště povolené jen
+její záložka a aplikace se skrytým příznakem `canOverlayRemote: true`.
+Ostatní záložky jsou do návratu obsahu na malý displej zakázané.
+Příznak má zatím pouze vestavěná Domácnost; automaticky platí i pro její
+starší uložené konfigurace. V nastavení pro něj není přepínač.
+
+Kliknutí na Domácnost zobrazí dashboard na malém displeji místo ovladače.
+Aplikace na TV běží dál ve stejné instanci. Kliknutí zpět na záložku
+aplikace označenou **· TV** obnoví její ovladač, včetně ovládání Živé TV.
+Tlačítko **← Zpět** vrátí TV obsah na malý displej a znovu povolí všechny
+záložky. Přesun samotné Domácnosti na TV zůstává zakázaný.
+Při odpojení TV se také zavře místní překrytí a obnoví běžný režim.
+
 ### Externí aplikace
 
 Nastavení → Aplikace → Externí aplikace: vyplň spustitelný soubor a argumenty jako JSON pole, například executable `/usr/bin/chromium` a argumenty:

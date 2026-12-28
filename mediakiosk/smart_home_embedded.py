@@ -29,7 +29,8 @@ def embedded_app(library, instance=None):
     return new_app({'name': 'Domácnost', 'icon': '⌂', 'type': 'embedded', 'integration': 'smart-home',
                     'url': 'about:blank', 'libraryPath': str(library),
                     'instanceDirectory': instance if instance is not None else ('' if str(library).endswith('.json') else default_instance()),
-                    'offline': False, 'enabled': True, 'keepAlive': True, 'allowExternalDisplay': False})
+                    'offline': False, 'enabled': True, 'keepAlive': True, 'allowExternalDisplay': False,
+                    'canOverlayRemote': True})
 
 
 def resolve_options(spec):

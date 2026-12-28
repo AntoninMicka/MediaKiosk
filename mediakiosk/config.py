@@ -68,6 +68,8 @@ def validate(cfg):
                 raise ValueError('Zadej executable aplikace.')
             if not isinstance(arguments,list) or any(not isinstance(v,str) or '\x00' in v for v in arguments):
                 raise ValueError('Argumenty musí být JSON pole řetězců.')
+        if type(a.get('canOverlayRemote',False)) is not bool:
+            raise ValueError('Neplatná hodnota canOverlayRemote.')
         for k in ('enabled','keepAlive','allowExternalDisplay'):
             if not isinstance(a.get(k),bool):
                 raise ValueError(f'Neplatná hodnota {k}.')

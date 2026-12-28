@@ -65,7 +65,14 @@ class ApplicationManager:
         self.profile.setCachePath(str(data_dir/'cache'))
         self.profile.setPersistentCookiesPolicy(QWebEngineProfile.PersistentCookiesPolicy.AllowPersistentCookies)
     def configure(self,apps):
-        self.specs={a['id']:({**a,'allowExternalDisplay':False} if a.get('integration')=='smart-home' else a) for a in apps if a['enabled']}
+        self.specs={}
+        for app in apps:
+            if not app['enabled']:continue
+            spec=dict(app)
+            if spec.get('integration')=='smart-home':
+                spec['allowExternalDisplay']=False
+                if spec['type']=='embedded':spec.setdefault('canOverlayRemote',True)
+            self.specs[spec['id']]=spec
         for id,w in list(self.widgets.items()):
             if id not in self.specs or any(w.spec.get(k)!=self.specs[id].get(k) for k in ('type','url','executable','arguments','integration','libraryPath','instanceDirectory','offline')):
                 self.drop(id)

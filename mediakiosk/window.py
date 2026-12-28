@@ -38,6 +38,7 @@ class MainWindow(QMainWindow):
         self.touch_output_known = False
         self.touch_mapper = None
         self.external=False; self.current=None; self.selected=None; self.shutting=False
+        self.control_app=None; self.control_id=None
         self.host=QWidget(); self.setCentralWidget(self.host); grid=QGridLayout(self.host)
         grid.setContentsMargins(4,4,4,4); grid.setSpacing(4)
         grid.setColumnStretch(0,1); grid.setRowStretch(0,1)
@@ -53,6 +54,9 @@ class MainWindow(QMainWindow):
         self.content.addWidget(self.remote)
         self.live_tv_remote=LiveTvControls()
         self.content.addWidget(self.live_tv_remote)
+        self.control_page=QWidget(); self.control_layout=QVBoxLayout(self.control_page)
+        self.control_layout.setContentsMargins(0,0,0,0)
+        self.content.addWidget(self.control_page)
         self.parking=QWidget(self); self.parking.hide()
         data_dir=Path(os.environ.get('XDG_DATA_HOME',str(Path.home()/'.local/share')))/'mediakiosk'/'browser'
         self.apps=ApplicationManager(self.parking,data_dir)
@@ -128,7 +132,7 @@ class MainWindow(QMainWindow):
             self.tv.setGeometry(self.output_screen.geometry())
             if isinstance(self.current,ExternalApplication):self.current.set_external(True)
     def media_command(self,code):
-        if not self.external or self.current is None:return
+        if not self.external or self.current is None or self.control_app is not None:return
         target=self.current
         if isinstance(target,(LiveTvPage,SmartHomeDashboard)):return
         if isinstance(target,ExternalApplication):
@@ -136,9 +140,9 @@ class MainWindow(QMainWindow):
         else:
             self.remote.status.setText('Ovládám webový přehrávač…')
             target.media.run(code,self.remote.status.setText,
-                allowed=lambda:not self.shutting and self.external and self.current is target)
+                allowed=lambda:not self.shutting and self.external and self.current is target and self.control_app is None)
     def target_id(self):
-        if not self.external or self.current is None:return None
+        if not self.external or self.current is None or getattr(self,'control_app',None) is not None:return None
         return self.current.target if isinstance(self.current,ExternalApplication) else int(self.tv.winId())
     def pointer_target(self):
         if isinstance(self.current,(ExternalApplication,LiveTvPage)):return False
@@ -163,6 +167,7 @@ class MainWindow(QMainWindow):
             return True
         except (AttributeError,KeyError,ValueError):return False
     def move_remote_pointer(self,dx,dy):
+        if getattr(self,'control_app',None) is not None:return False
         if isinstance(self.current,(ExternalApplication,LiveTvPage)):return False
         if self.pointer_bounds is None or self.pointer_position is None:return False
         gx,gy,width,height=self.pointer_bounds; x,y=self.pointer_position
@@ -177,7 +182,7 @@ class MainWindow(QMainWindow):
         active=focused_window()
         if active not in (str(int(self.winId())),str(self.target_id())):self.remote.reset()
     def focus_target(self):
-        if not self.external or self.current is None or self.shutting:return False
+        if not self.external or self.current is None or self.shutting or self.control_app is not None:return False
         target=self.target_id()
         if isinstance(self.current,LiveTvPage):return False
         if not isinstance(self.current,ExternalApplication):self.current.view.setFocus()
@@ -216,6 +221,8 @@ class MainWindow(QMainWindow):
         self.audio.adjust_volume(d)
     def apply_apps(self):
         old=self.selected; was_external=self.external
+        old_control=self.control_id
+        self.hide_control_app(retain=True)
         if self.current:
             self.apps.park(self.current,retain=True); self.current=None
         specs=list(self.cfg['applications'])
@@ -241,18 +248,53 @@ class MainWindow(QMainWindow):
             self.select(id)
         else:
             self.external=False; self.tv.hide(); self.empty.show(); self.content.setCurrentWidget(self.local_page)
+        if self.external and old_control in self.apps.specs and old_control!=self.selected and self.apps.specs[old_control].get('canOverlayRemote',False):
+            self.show_control_app(old_control)
         self.update_switch()
     def select(self,id):
         self.remote.reset()
+        if self.external and self.current is not None:
+            if id==self.selected:
+                self.show_remote_controls();return
+            if self.apps.specs[id].get('canOverlayRemote',False):
+                self.show_control_app(id);return
+            self.check_buttons();return
         if id==self.selected and self.current is not None:
             self.buttons[id].setChecked(True);return
         if self.external and not self.apps.specs[id]['allowExternalDisplay']:
             QMessageBox.information(self,'Výstup','Tato aplikace nepovoluje TV. Nejdříve vrať obsah na malý displej.'); self.check_buttons();return
+        self.hide_control_app()
         if self.current is not None:self.apps.park(self.current,retain=False)
         self.current=self.apps.get(id); self.selected=id
         self.place_content(); self.check_buttons(); self.update_switch()
+    def show_control_app(self,id):
+        if not self.external or self.current is None or id==self.selected or not self.apps.specs[id].get('canOverlayRemote',False):return
+        self.remote.reset(); self.virtual_pointer.hide()
+        self.pointer_context=None; self.pointer_position=None; self.pointer_bounds=None
+        if id!=self.control_id or self.control_app is None:
+            self.hide_control_app()
+            self.control_app=self.apps.get(id); self.control_id=id
+            self.control_app.set_external(False)
+            self.control_layout.addWidget(self.control_app,1)
+        self.content.setCurrentWidget(self.control_page); self.control_app.show()
+        self.check_buttons(); self.update_switch()
+    def hide_control_app(self,retain=False):
+        if self.control_app is not None:self.apps.park(self.control_app,retain=retain)
+        self.control_app=None; self.control_id=None
+    def show_remote_controls(self):
+        if not self.external or self.current is None:return
+        self.remote.reset(); self.hide_control_app()
+        self.content.setCurrentWidget(self.live_tv_remote if isinstance(self.current,LiveTvPage) else self.remote)
+        self.check_buttons(); self.update_switch()
     def check_buttons(self):
-        for id,b in self.buttons.items():b.setChecked(id==self.selected)
+        active=self.control_id if self.control_app is not None else self.selected
+        for id,b in self.buttons.items():
+            spec=self.apps.specs[id]
+            on_tv=self.external and id==self.selected
+            b.setChecked(id==active)
+            b.setEnabled(not self.external or on_tv or spec.get('canOverlayRemote',False))
+            b.setText(f"{spec.get('icon','◎')} {spec['name']}"+(' · TV' if on_tv else ''))
+            b.setToolTip('Běží na TV · zobrazit ovládání' if on_tv else '')
     def place_content(self):
         self.virtual_pointer.hide()
         self.pointer_context=None; self.pointer_position=None; self.pointer_bounds=None
@@ -329,9 +371,10 @@ class MainWindow(QMainWindow):
     def return_local(self):
         if not self.external:return
         self.remote.reset()
+        self.hide_control_app()
         self.output_epoch+=1
         self.external=False; self.output_screen=None; self.output_identity=None; self.output_baseline={}
-        self.place_content(); self.tv.hide(); self.update_switch()
+        self.place_content(); self.tv.hide(); self.check_buttons(); self.update_switch()
     def update_idle_tv(self):
         screen=self.external_screen() if self.isVisible() and not self.shutting else None
         if self.external or screen is None:
@@ -348,12 +391,14 @@ class MainWindow(QMainWindow):
         if self.idle_tv.isVisible() and (self.external or self.idle_tv.screen()==self.screen()):
             self.idle_tv.hide()
     def update_switch(self):
+        self.check_buttons()
         if self.external:self.presentation.start()
         else:
             self.presentation.stop()
             self.virtual_pointer.hide()
         self.update_idle_tv()
         self.switch.setText('← Zpět' if self.external else 'TV →'); self.switch.setCheckable(True); self.switch.setChecked(self.external)
+        self.switch.setToolTip('Vrátit obsah TV na malý displej' if self.external else 'Přesunout obsah na TV')
         self.switch.setEnabled(self.external or bool(self.current and self.current.spec['allowExternalDisplay'] and self.external_screen()))
     def screens_changed(self,screen):
         self.watch_screen(screen); self.update_switch()
