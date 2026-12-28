@@ -43,7 +43,7 @@ class SmartHomeTests(unittest.TestCase):
             dialog = SettingsDialog(cfg)
             self.addCleanup(dialog.close)
             with patch('mediakiosk.settings.QFileDialog.getOpenFileName', return_value=(str(launcher), '')):
-                dialog.add_smart_home()
+                dialog.commit(); dialog.apps.append(smart_home_app(str(launcher))); dialog.refresh(len(dialog.apps)-1)
             dialog.commit()
             spec = dialog.apps[-1]
             self.assertEqual(spec['name'], 'Domácnost')

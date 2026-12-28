@@ -46,12 +46,21 @@ def validate(cfg):
         if not re.fullmatch(r'[a-zA-Z0-9_-]+',a['id']) or a['id'] in ids:
             raise ValueError('ID aplikací musí být jedinečná.')
         ids.add(a['id'])
-        if not a['name'].strip() or a.get('type') not in ('web','external'):
+        if not a['name'].strip() or a.get('type') not in ('web','external','embedded'):
             raise ValueError('Neplatný název nebo typ aplikace.')
-        if a.get('integration') not in (None,'smart-home') or (a.get('integration') and a['type']!='external'):
+        if a.get('integration') not in (None,'smart-home') or (a.get('integration') and a['type'] not in ('external','embedded')):
             raise ValueError('Neplatná integrace aplikace.')
         if a['type']=='web' and not valid_url(a['url']):
             raise ValueError('Neplatná webová URL.')
+        if a['type']=='embedded':
+            if a.get('integration')!='smart-home':raise ValueError('Neplatný vestavěný dashboard.')
+            for key in ('libraryPath','instanceDirectory'):
+                value=a.get(key,'')
+                if not isinstance(value,str) or '\x00' in value or (value and not Path(value).is_absolute()):
+                    raise ValueError('Vyber absolutní cestu: '+key)
+            if not a.get('libraryPath') or (not a.get('instanceDirectory') and not a['libraryPath'].endswith('.json')):
+                raise ValueError('Vyber knihovnu a adresář instance Smart Home.')
+            if type(a.get('offline',False)) is not bool:raise ValueError('Neplatný offline režim dashboardu.')
         if a['type']=='external':
             executable=a.get('executable')
             arguments=a.get('arguments')

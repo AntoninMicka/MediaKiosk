@@ -6,7 +6,7 @@ from PySide6.QtWidgets import (QDialog,QDialogButtonBox,QVBoxLayout,QHBoxLayout,
 from PySide6.QtCore import Qt
 from .config import catalog,new_app,validate
 from .cec import CecController
-from .smart_home import smart_home_app, suggested_launcher
+from .smart_home_embedded import embedded_app, suggested_library
 
 class SettingsDialog(QDialog):
     def __init__(self,cfg,parent=None):
@@ -26,8 +26,9 @@ class SettingsDialog(QDialog):
         right=QWidget(); form=QFormLayout(right); layout.addWidget(right,2)
         self.name=QLineEdit(); self.url=QLineEdit(); self.icon=QLineEdit()
         self.executable=QLineEdit(); self.arguments=QLineEdit(); self.arguments.setPlaceholderText('["--argument", "hodnota"]')
+        self.library=QLineEdit(); self.instance=QLineEdit(); self.offline=QCheckBox('Bez připojení k HA')
         self.enabled=QCheckBox('Zobrazovat v liště'); self.keep=QCheckBox('Ponechat relaci po přepnutí'); self.external=QCheckBox('Povolit přenos na TV')
-        for label,field in [('Název',self.name),('URL',self.url),('Executable',self.executable),('Argumenty (JSON)',self.arguments),('Ikona (text/emoji)',self.icon),('',self.enabled),('',self.keep),('',self.external)]: form.addRow(label,field)
+        for label,field in [('Název',self.name),('URL',self.url),('Executable',self.executable),('Argumenty (JSON)',self.arguments),('Qt knihovna / popis instalace',self.library),('Instance Smart Home',self.instance),('',self.offline),('Ikona (text/emoji)',self.icon),('',self.enabled),('',self.keep),('',self.external)]: form.addRow(label,field)
         self.fields=right
         self.name.textChanged.connect(self.update_item)
         live_tv=QWidget(); tabs.addTab(live_tv,'Živá TV'); tv_layout=QVBoxLayout(live_tv)
@@ -97,18 +98,22 @@ class SettingsDialog(QDialog):
     def commit(self):
         if 0<=self.index<len(self.apps):
             self.apps[self.index].update(name=self.name.text().strip(),url=self.url.text().strip(),icon=self.icon.text(),enabled=self.enabled.isChecked(),keepAlive=self.keep.isChecked(),allowExternalDisplay=self.external.isChecked())
+            if self.apps[self.index]['type']=='embedded':
+                self.apps[self.index].update(libraryPath=self.library.text().strip(),instanceDirectory=self.instance.text().strip(),offline=self.offline.isChecked())
             if self.apps[self.index]['type']=='external':
                 try:args=json.loads(self.arguments.text())
                 except ValueError:args=None
                 self.apps[self.index].update(executable=self.executable.text().strip(),arguments=args)
     def add_smart_home(self):
-        executable,_=QFileDialog.getOpenFileName(self,'Spouštěč Smart Home (Qt)',suggested_launcher())
-        if not executable:return
-        from pathlib import Path
-        import os
-        if not Path(executable).is_file() or not os.access(executable,os.X_OK):
-            QMessageBox.warning(self,'Domácnost','Vyber spustitelný soubor Smart Home nebo jeho instalovaný spouštěč.');return
-        self.commit(); self.apps.append(smart_home_app(executable)); self.refresh(len(self.apps)-1)
+        library,_=QFileDialog.getOpenFileName(self,'Knihovna / popis instalace Smart Home',suggested_library(),'Smart Home (*.json *.so *.so.*);;Všechny soubory (*)')
+        if not library:return
+        self.commit(); app=embedded_app(library)
+        if 0<=self.index<len(self.apps) and self.apps[self.index].get('integration')=='smart-home':
+            previous=self.apps[self.index]
+            for key in ('id','name','icon','enabled','keepAlive'):app[key]=previous[key]
+            self.apps[self.index]=app; self.refresh(self.index)
+        else:
+            self.apps.append(app); self.refresh(len(self.apps)-1)
     def add_external(self):
         self.commit(); a=new_app(); a.update(type='external',name='Externí aplikace',executable='',arguments=[])
         self.apps.append(a); self.refresh(len(self.apps)-1)
@@ -123,11 +128,13 @@ class SettingsDialog(QDialog):
         self.commit(); self.index=i; self.fields.setEnabled(i>=0)
         if i<0:return
         self.loading=True; a=self.apps[i]
-        external=a['type']=='external'
-        self.executable.setEnabled(external); self.arguments.setEnabled(external); self.url.setEnabled(not external)
+        external=a['type']=='external'; embedded=a['type']=='embedded'
+        self.library.setEnabled(embedded); self.instance.setEnabled(embedded); self.offline.setEnabled(embedded)
+        self.library.setText(a.get('libraryPath','')); self.instance.setText(a.get('instanceDirectory','')); self.offline.setChecked(a.get('offline',False))
+        self.executable.setEnabled(external); self.arguments.setEnabled(external); self.url.setEnabled(not external and not embedded)
         self.executable.setText(a.get('executable','')); self.arguments.setText(json.dumps(a.get('arguments',[]),ensure_ascii=False))
         self.name.setText(a['name']); self.url.setText(a['url']); self.icon.setText(a.get('icon','◎'))
-        self.enabled.setChecked(a['enabled']); self.keep.setChecked(a['keepAlive']); self.external.setChecked(a['allowExternalDisplay']); self.loading=False
+        self.enabled.setChecked(a['enabled']); self.keep.setChecked(a['keepAlive']); self.external.setChecked(False if a.get('integration')=='smart-home' else a['allowExternalDisplay']); self.external.setEnabled(a.get('integration')!='smart-home'); self.loading=False
     def update_item(self,name):
         if not self.loading and self.items.item(self.index): self.items.item(self.index).setText(name)
     def add_catalog(self):

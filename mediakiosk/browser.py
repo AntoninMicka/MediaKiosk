@@ -5,6 +5,7 @@ from PySide6.QtWebEngineCore import QWebEnginePage,QWebEngineProfile,QWebEngineS
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from .live_tv import LiveTvPage
 from .smart_home import SmartHomeApplication
+from .smart_home_embedded import SmartHomeDashboard
 from .web_media import WebMediaController
 from .config import valid_url
 from .external import ExternalApplication
@@ -64,22 +65,23 @@ class ApplicationManager:
         self.profile.setCachePath(str(data_dir/'cache'))
         self.profile.setPersistentCookiesPolicy(QWebEngineProfile.PersistentCookiesPolicy.AllowPersistentCookies)
     def configure(self,apps):
-        self.specs={a['id']:a for a in apps if a['enabled']}
+        self.specs={a['id']:({**a,'allowExternalDisplay':False} if a.get('integration')=='smart-home' else a) for a in apps if a['enabled']}
         for id,w in list(self.widgets.items()):
-            if id not in self.specs or any(w.spec.get(k)!=self.specs[id].get(k) for k in ('type','url','executable','arguments','integration')):
+            if id not in self.specs or any(w.spec.get(k)!=self.specs[id].get(k) for k in ('type','url','executable','arguments','integration','libraryPath','instanceDirectory','offline')):
                 self.drop(id)
             else: w.spec=self.specs[id]
     def get(self,id):
         if id not in self.widgets:
             spec=self.specs[id]
-            self.widgets[id]=(SmartHomeApplication(spec,self.parking) if spec.get('integration')=='smart-home' else
+            self.widgets[id]=(SmartHomeDashboard(spec,self.parking) if spec['type']=='embedded' else
+                SmartHomeApplication(spec,self.parking) if spec.get('integration')=='smart-home' else
                 LiveTvPage(spec,self.parking) if spec['type']=='livetv' else
                 ExternalApplication(spec,self.parking) if spec['type']=='external' else Browser(spec,self.profile,self.parking))
         self.active=id; return self.widgets[id]
     def drop(self,id):
         w=self.widgets.pop(id,None)
         if w is not None:
-            if isinstance(w,ExternalApplication):w.shutdown()
+            if isinstance(w,(ExternalApplication,SmartHomeDashboard)):w.shutdown()
             w.hide(); w.deleteLater()
         if self.active==id:self.active=None
     def park(self,w,retain=True):

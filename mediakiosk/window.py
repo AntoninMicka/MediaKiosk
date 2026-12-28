@@ -15,6 +15,7 @@ from .displays import drm_connectors, output_loss_reason, connector_name
 from .splash import SplashSurface
 from .touch import TouchMapper
 from .input import InputManager
+from .smart_home_embedded import SmartHomeDashboard
 from .presentation import PresentationGuard, VirtualPointer
 from .remote import RemoteControlWidget
 from .external import ExternalApplication, focus_window, focused_window, command
@@ -129,7 +130,7 @@ class MainWindow(QMainWindow):
     def media_command(self,code):
         if not self.external or self.current is None:return
         target=self.current
-        if isinstance(target,LiveTvPage):return
+        if isinstance(target,(LiveTvPage,SmartHomeDashboard)):return
         if isinstance(target,ExternalApplication):
             self.input.key(code,True); self.input.key(code,False)
         else:
@@ -171,6 +172,7 @@ class MainWindow(QMainWindow):
         self.virtual_pointer.display_at(position,self.pointer_bounds)
         return True
     def check_input_focus(self):
+        if isinstance(self.current,SmartHomeDashboard):return
         if not self.input.pressed:return
         active=focused_window()
         if active not in (str(int(self.winId())),str(self.target_id())):self.remote.reset()

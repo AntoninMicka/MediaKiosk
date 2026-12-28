@@ -22,7 +22,7 @@ def smart_home_app(executable):
     return new_app({'name': 'Domácnost', 'icon': '⌂', 'type': 'external',
                     'integration': 'smart-home', 'url': 'about:blank',
                     'executable': str(executable), 'arguments': ['--hosted', '--screen', 'unlimited'],
-                    'enabled': True, 'keepAlive': True, 'allowExternalDisplay': True})
+                    'enabled': True, 'keepAlive': True, 'allowExternalDisplay': False})
 
 
 def process_tree(pid):
