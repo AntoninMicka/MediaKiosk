@@ -67,12 +67,23 @@ def manifest(repository, branch='main'):
             'stop': ['/usr/bin/python3', '{release}/deploy/session.py', '--stop'],
             'status': ['/usr/bin/python3', '{release}/deploy/session.py', '--status'],
             'check': [*helper, 'check'], 'idle': [*helper, 'idle'],
+            'prepare': [*helper, 'prepare'],
+            'activate': [*helper, 'activate'], 'deactivate': [*helper, 'deactivate'],
         },
         'actions': {
             'catalog': {'description': 'Katalog podporovaných webových a externích aplikací.',
                         'command': [*helper, 'catalog']},
             'diagnostics': {'description': 'Kontrola konfigurace, knihoven a nástrojů bez spuštění GUI.',
                             'command': [*helper, 'check']},
+            'migration-plan': {'description':'Inventář převzetí konfigurace, profilu a spouštěčů bez změn.',
+                               'command':[*helper,'migration-plan']},
+            'activate-launchers': {'description':'Převzít stabilní spouštěče do vybrané instance; původní data zachová.',
+                                   'command':[*helper,'activate'],'requires_stopped':True},
+            'restore-launchers': {'description':'Obnovit původní spouštěče; nemaže data ani původní instalaci.',
+                                  'command':[*helper,'deactivate'],'requires_stopped':True},
+            'live-tv-demo': {'description':'Interaktivní demo Živé TV bez tuneru; ukončení přes stop.',
+                             'command':['/usr/bin/python3','{release}/deploy/session.py','--demo-live-tv'],
+                             'requires_stopped':True,'timeout':86400},
             **system_actions(),
         },
         'credentials': {},
@@ -132,7 +143,7 @@ def main(argv=None):
     make_launcher.add_argument('--wrapper', type=Path, required=True)
     make_launcher.add_argument('--instance', type=Path, required=True)
     make_launcher.add_argument('--output', type=Path, required=True)
-    for action in ('check', 'idle', 'catalog'):
+    for action in ('check', 'idle', 'catalog','prepare','activate','deactivate','migration-plan'):
         sub.add_parser(action)
     args = parser.parse_args(argv)
     try:
@@ -148,6 +159,12 @@ def main(argv=None):
             else:print(text, end='')
         elif args.action == 'launcher':
             launcher(args.wrapper, args.instance, args.output)
+        elif args.action in ('activate','deactivate','migration-plan'):
+            from managed import main as manage
+            return manage(['plan' if args.action=='migration-plan' else args.action])
+        elif args.action == 'prepare':
+            from managed import settings
+            settings()
         elif args.action == 'check':
             return check()
         elif args.action == 'catalog':

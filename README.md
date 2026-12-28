@@ -6,6 +6,41 @@ Samostatný celoobrazovkový multimediální frontend pro Raspberry Pi 5 (a bě�
 
 Podrobnosti třetí etapy: **[Instalace balíčku, autostart, logy, HDMI-CEC, hotplug a enkodér](OPERATIONS.md)**. CEC a enkodér jsou standardně vypnuté; ovládání Panasonic Viera uživatel ověřil, probouzení zatím nefunguje.
 
+## Správa přes AppSteward
+
+MediaKiosk používá nativní životní cyklus AppStewardu: oddělené verze kódu,
+konfiguraci, browser profil a logy. Jednotný vstup z checkoutu:
+
+```sh
+./mediakiosk.sh appsteward help
+./mediakiosk.sh run --windowed
+./mediakiosk.sh demo
+./mediakiosk.sh appsteward try-stop
+```
+
+Pracovní režim `try-*` má vlastní data v `.appsteward/try`. Pro spravovanou
+instalaci použij samostatnou instanci, například
+`~/.local/share/appsteward/mediakiosk`, a `install --direct .`. Pokud běží
+původní kiosk, nejprve jej ukonči. Aktivační hook odmítne kopírovat živý
+browser profil. Jednorázově zkopíruje konfiguraci, přihlášení a logy a převezme
+stabilní `~/.local/bin/mediakiosk`. Původní instalaci a původní data ponechá
+pro návrat. Další aktualizace používají data instance a znovu je neimportují.
+
+Uložené cíle a jejich stav:
+
+```sh
+./mediakiosk.sh appsteward targets
+./mediakiosk.sh appsteward --target moode status
+./mediakiosk.sh appsteward --target moode app-status
+```
+
+Závislosti, DRM, uinput, napájení a splash jsou samostatné systémové akce;
+AppSteward rollback kódu je nevrací. Nativní aktivace sama nepřepisuje
+systémové služby ani moOde xinit profil. Pokud profil již používá stabilní
+launcher, po migraci stačí restart zobrazovací služby.
+Podrobný postup a návrat popisuje [nativní převod](OPERATIONS.md#nativní-převod-na-appsteward).
+Původní instalační postup níže zůstává pro kompatibilitu.
+
 ## Instalace a první spuštění
 
 Používej účet běžného uživatele s přístupem k ALSA a existující grafickou relací X11 nebo Wayland. Neinstaluj aplikaci jako root. Doporučený systém: Raspberry Pi OS 64bit / Debian Trixie. Na existujícím moOde nejprve ověř verzi (`cat /etc/os-release`) a dostupnost balíčků; na starším systému se návod může lišit. Není nutná reinstalace moOde ani instalace LIVI.

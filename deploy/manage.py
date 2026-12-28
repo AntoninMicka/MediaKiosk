@@ -9,7 +9,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parent.parent
 VERSION = '0.3.2'
-CONTENT = ('main.py','mediakiosk','config','deploy','tests','README.md','OPERATIONS.md','TODO.md','requirements.txt')
+CONTENT = ('main.py','mediakiosk','config','deploy','tests','README.md','OPERATIONS.md','TODO.md','requirements.txt','mediakiosk.sh','tools','demo_live_tv.py')
 
 
 def desktop_quote(value):

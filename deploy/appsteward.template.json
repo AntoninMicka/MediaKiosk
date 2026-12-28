@@ -7,6 +7,7 @@
   "source": {
     "type": "direct"
   },
+  "deployments": {},
   "environment": {
     "XDG_CONFIG_HOME": "{instance}/config",
     "XDG_DATA_HOME": "{instance}/data",
@@ -42,6 +43,21 @@
       "/usr/bin/python3",
       "{release}/deploy/appsteward.py",
       "idle"
+    ],
+    "prepare": [
+      "/usr/bin/python3",
+      "{release}/deploy/appsteward.py",
+      "prepare"
+    ],
+    "activate": [
+      "/usr/bin/python3",
+      "{release}/deploy/appsteward.py",
+      "activate"
+    ],
+    "deactivate": [
+      "/usr/bin/python3",
+      "{release}/deploy/appsteward.py",
+      "deactivate"
     ]
   },
   "actions": {
@@ -60,6 +76,42 @@
         "{release}/deploy/appsteward.py",
         "check"
       ]
+    },
+    "migration-plan": {
+      "description": "Inventář převzetí konfigurace, profilu a spouštěčů bez změn.",
+      "command": [
+        "/usr/bin/python3",
+        "{release}/deploy/appsteward.py",
+        "migration-plan"
+      ]
+    },
+    "activate-launchers": {
+      "description": "Převzít stabilní spouštěče do vybrané instance; původní data zachová.",
+      "command": [
+        "/usr/bin/python3",
+        "{release}/deploy/appsteward.py",
+        "activate"
+      ],
+      "requires_stopped": true
+    },
+    "restore-launchers": {
+      "description": "Obnovit původní spouštěče; nemaže data ani původní instalaci.",
+      "command": [
+        "/usr/bin/python3",
+        "{release}/deploy/appsteward.py",
+        "deactivate"
+      ],
+      "requires_stopped": true
+    },
+    "live-tv-demo": {
+      "description": "Interaktivní demo Živé TV bez tuneru; ukončení přes stop.",
+      "command": [
+        "/usr/bin/python3",
+        "{release}/deploy/session.py",
+        "--demo-live-tv"
+      ],
+      "requires_stopped": true,
+      "timeout": 86400
     },
     "system-status": {
       "description": "Systémový inventář bez změn a bez sudo; nečitelný stav zůstává neověřený.",
@@ -142,6 +194,5 @@
     "mode": "manual",
     "start_hour": 3,
     "end_hour": 5
-  },
-  "deployments": {}
+  }
 }

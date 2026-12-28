@@ -601,8 +601,9 @@ kontrolu nečinnosti supervisoru; nečitelný či neplatný stav nepovolí přep
 Po změně verze je nutný nový start. Trvale běžící kiosk neaktualizuje samotné
 zapnutí timeru. Rollback mění kód, nikoli sdílená data a přihlášení.
 
-Pro autostart vytvoř stabilní launcher mimo `releases/`. Přepínání verzí pak
-nevyžaduje změnu jeho cesty:
+Nativní aktivace nyní přebírá stabilní launcher automaticky; viz
+[nativní převod](#nativní-převod-na-appsteward). Následující generátor je
+nízkoúrovňová alternativa pro vlastní cestu mimo `releases/`:
 
 ```sh
 /usr/bin/python3 deploy/appsteward.py launcher \
@@ -707,8 +708,10 @@ appsteward --host tonda@192.168.100.102 \
 Použij skutečnou cestu wrapperu vypsanou bootstrapem. Zdroj `.` je checkout
 na PC; instance vzniká na cíli. Další nasazení používá stejné volby a
 `update --direct .`. Cílové závislosti, oprávnění a konfiguraci připrav podle
-předchozích sekcí; aktuální `check` musí projít i na cíli. Přímý přenos
-neprovádí cutover původního moOde xinit ani kopírování jeho browser profilu.
+předchozích sekcí; aktuální `check` musí projít i na cíli. Přímý přenos s nativním kontraktem po zastavení původního kiosku jednorázově
+zkopíruje jeho konfiguraci a profil a převezme stabilní launcher. Systémový
+moOde xinit profil nepřepisuje; převzetí launcheru může po restartu služby
+spustit novou instanci. Podrobnosti jsou v nativním migračním postupu.
 
 Pro ovládání z menu spusť na PC `appsteward tui`, stiskni `c` nebo vyber
 `connect`, zadej SSH cíl, cestu wrapperu (prázdná = automatické hledání) a
@@ -726,8 +729,9 @@ a zpět na připojenou vzdálenou instanci.
 Přenos vynechává Git metadata, lokální credentials, `.env`, ladicí data a
 běžné runtime/virtuální adresáře. Používá necommitnutý obsah zdrojů, ověřený
 snapshot ukládá do samostatné cílové verze a zachovává cílovou konfiguraci,
-přihlášení i rollback. Původní běžící kiosk nejprve zastav jeho launcherem;
-nový autostart aktivuj až po ověření nové instance.
+přihlášení i rollback. Původní běžící kiosk nejprve zastav jeho launcherem. Aktivační hook pak
+převezme původní prokazatelně vlastní launcher a existující desktopový
+autostart; nové nastavení autostartu sám nezapíná.
 
 ### Místní manifest, uložené cíle a původní instalační cesta
 
@@ -760,10 +764,10 @@ manifestu; při prvním zápisu se vytvoří ze šablony. Přímá instalace ukl
 adresu zvoleného cíle i při neúspěšném nasazení. Skutečně vybranou verzi
 ověřuj samostatně přes `status` na cíli.
 
-Zápis cesty ani instalace samostatného kandidáta nemění původní launcher
-či moOde xinit. Konfiguraci a browser profil původní instalace přenes až
-podle migračního postupu; její přihlášení jsou nadále v původních XDG cestách.
-Nové spuštění a cutover vyžadují zvláštní ověření.
+Samotný zápis spojení původní instalaci nemění. Instalace s nativním
+kontraktem však po kontrole a zastavení staré relace přebírá launcher a
+kopíruje data podle migračního postupu. Původní data i moOde xinit profil
+zůstávají zachované; skutečný start nové instance se ověřuje samostatně.
 
 Při regeneraci ostrého manifestu použij výstupní přepínač, aby zůstaly
 zachované uložené cíle:
@@ -791,3 +795,69 @@ AppSteward 0.2.0 ověřuje protokol přes read-only `capabilities` před odeslá
 archivu. Dokud cílový wrapper protokol nepotvrdí, přímé akce jsou blokované;
 Enter nabídne bootstrap. CLI vypíše konkrétní příkaz k obnově. Samotné
 obnovení wrapperu je třeba následovat zvolenou akcí pro aplikaci.
+
+
+## Nativní převod na AppSteward
+
+Kontrakt obsahuje `prepare`, `check`, `activate`, `deactivate`, `run`, `stop`,
+`status` a `idle`. Nová instance je oddělená od původního
+`~/.local/lib/mediakiosk`. Stabilní launcher se přepne na AppSteward;
+moOde klient, jeho fallback Chromium, vendor služba i systémový drop-in
+zůstávají na svých původních místech. Desktopový autostart se převezme jen
+pokud už existoval a prokazatelně patřil MediaKiosku. Nový desktopový start
+se sám nezapíná.
+
+Před instalací aktualizuj AppSteward a ověř inventář. Konfigurace převodu
+může být v `INSTANCE/config/mediakiosk-management.json`: absolutní cesty
+`legacyConfigHome`, `legacyDataHome`, `legacyStateHome`, `legacySource`,
+`launcher` a `wrapper`. Výchozí zdrojové XDG cesty jsou uživatelské
+`.config`, `.local/share` a `.local/state`; původní zdroje jsou
+`.local/lib/mediakiosk`. Nejde o nové místo pro credentials: ty zůstávají
+v privátním browser profilu a samostatných aplikacích.
+
+Příklad nové lokální instance:
+
+```sh
+./mediakiosk.sh appsteward --instance "$HOME/.local/share/appsteward/mediakiosk" install --direct .
+```
+
+Před tím ukonči starou relaci jejím `mediakiosk --stop`; aktivace kontroluje
+původní zámek i procesy a živá data nekopíruje. Pro vzdálený převod vyber
+ověřený host, nový adresář instance a wrapper. Parametr `--no-save-target`
+při `install --direct .` zachová původní uložený cíl do ověření výsledku.
+Pouhé přidání spojení ani bootstrap nejsou dokončená migrace.
+
+Import je jednorázová kopie, ne přesun. Odmítá přepsat neprázdná cílová data,
+cizí spouštěče a neočekávané symlinky; vynechává dočasné Chromium Singleton
+soubory, sockety a runtime zámky. Původní konfigurace, profil a instalační
+adresář zůstávají zachované. Import má záznam `state/legacy-import.json`.
+Po importu probíhají změny nastavení a přihlášení jen v nové instanci.
+
+Aktivace zaznamená původní spouštěče a jejich práva do soukromého
+`state/native-activation.json`. Následující aktualizace zachovají tento
+výchozí bod návratu. Ručně změněný spouštěč se při obnově nepřepíše.
+Akce `migration-plan` je pouze inventář; `activate-launchers` a
+`restore-launchers` jsou výslovné operace se zastavenou aplikací.
+`restore-launchers` obnoví původní launcher/autostart, ale nemaže žádná data.
+
+Na moOde se zachovaným profilem ukončení starého kiosku vrátí původní
+Chromium. Novou instanci pak spusť restartem `localdisplay.service`, nikoli
+druhou ručně spuštěnou kopií ve stejné relaci. Ověř `status`, `app-status`,
+skutečný proces GUI z vybrané verze a původní konfiguraci. Přihlášení, obraz,
+zvuk, dotyk a HDMI/CEC potvrď na zařízení; kontrola procesu je nenahrazuje.
+
+Spravovaná relace používá zámek a stop požadavky v
+`INSTANCE/state/mediakiosk/session`, nezávisle na `XDG_RUNTIME_DIR` grafické
+relace a SSH. Díky tomu stejné `app-status` a `stop` fungují z obou prostředí.
+
+Aktualizace i rollback vyžadují zastavený kiosk. Po výběru verze znovu
+spusť zobrazovací relaci. Návrat k úplně původní instalaci se provede akcí
+`restore-launchers` a restartem zobrazovací služby. Staré instalační zdroje
+se při převodu nemažou. Systémové oprávnění uinput, sudoers/polkit a Plymouth
+zálohy ve `/var/lib/mediakiosk` zůstávají oddělené; spravují je existující
+akce `system-status`, `system-setup`, `system-refresh` a `system-restore`.
+
+Demo Živé TV je také akcí AppStewardu: `./mediakiosk.sh demo` v pracovním
+režimu, případně `action live-tv-demo` ve vybrané instanci. Používá stejný
+supervisor, takže se ukončuje přes odpovídající `stop` / `try-stop` a nesmí
+běžet současně s kioskem v téže instanci.

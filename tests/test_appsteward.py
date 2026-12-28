@@ -61,6 +61,20 @@ class AppStewardTests(unittest.TestCase):
             with patch.dict(os.environ, {'APP_INSTANCE': ''}):
                 self.assertEqual(session.runtime_dir(), Path(d) / 'mediakiosk-session')
 
+    def test_managed_status_and_stop_share_state_across_ssh_and_gui_runtime(self):
+        import fcntl
+        with tempfile.TemporaryDirectory() as d:
+            instance=Path(d)/'instance'
+            with patch.dict(os.environ,{'APP_INSTANCE':str(instance),'XDG_RUNTIME_DIR':d+'/gui'}):
+                directory=session.runtime_dir()
+                with (directory/'session.lock').open('w') as lock:
+                    token='a'*32;lock.write(token);lock.flush();fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+                    with patch.dict(os.environ,{'XDG_RUNTIME_DIR':d+'/ssh'}):
+                        self.assertEqual(session.runtime_dir(),directory)
+                        self.assertEqual(session.control('status'),'Běží.')
+                        self.assertEqual(session.control('stop'),'Ukončuji.')
+                        self.assertTrue((directory/('stop-'+token)).is_file())
+
     def test_idle_does_not_treat_permission_errors_as_safe(self):
         with tempfile.TemporaryDirectory() as d, patch.object(session, 'runtime_dir', return_value=Path(d)), patch.object(Path, 'open', side_effect=PermissionError('denied')):
             with self.assertRaises(PermissionError):
@@ -129,6 +143,8 @@ class WrapperInteroperabilityTests(unittest.TestCase):
             # This host need not have GUI/input dependencies. The real check is
             # tested above; this check exercises config loading across releases.
             spec['commands']['check'] = [sys.executable, '-c', 'from mediakiosk.config import load; load()']
+            # This interoperability fixture manages code/config only, not the real desktop.
+            spec['commands'].pop('activate',None); spec['commands'].pop('deactivate',None)
             manifest = root / 'manifest.json'; manifest.write_text(json.dumps(spec))
             instance = root / 'instance'
             env = dict(os.environ, XDG_RUNTIME_DIR=str(root / 'runtime'))

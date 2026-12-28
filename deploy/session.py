@@ -3,7 +3,6 @@
 import argparse
 import collections
 import fcntl
-import hashlib
 import logging
 from logging.handlers import RotatingFileHandler
 import os
@@ -31,13 +30,13 @@ def state_dir():
 
 
 def runtime_dir():
-    base = os.environ.get('XDG_RUNTIME_DIR')
-    name = 'mediakiosk-session'
     instance = os.environ.get('APP_INSTANCE')
     if instance:
-        identity = str(Path(instance).resolve()).encode()
-        name += '-' + hashlib.sha256(identity).hexdigest()[:20]
-    return private_dir((Path(base) if base else state_dir())/name)
+        # SSH and xinit/Wayland may have different XDG_RUNTIME_DIR values.
+        # A managed session must have one control address in its own instance.
+        return private_dir(Path(instance).resolve()/'state/mediakiosk/session')
+    base = os.environ.get('XDG_RUNTIME_DIR')
+    return private_dir((Path(base) if base else state_dir())/'mediakiosk-session')
 
 
 def control(action, strict=False):
@@ -144,9 +143,11 @@ def supervise(arguments, command=None):
 
 def main():
     parser = argparse.ArgumentParser(description='MediaKiosk: start z grafické relace, rotované logy a omezené restarty.')
+    parser.add_argument('--demo-live-tv',action='store_true')
     parser.add_argument('--stop',action='store_true'); parser.add_argument('--status',action='store_true')
     opts,arguments = parser.parse_known_args()
     if opts.stop or opts.status:print(control('stop' if opts.stop else 'status')); return 0
-    return supervise(arguments)
+    command=[sys.executable,str(ROOT/'demo_live_tv.py'),*arguments] if opts.demo_live_tv else None
+    return supervise(arguments,command=command)
 
 if __name__=='__main__':raise SystemExit(main())

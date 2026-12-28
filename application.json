@@ -2,12 +2,12 @@
   "schema": 1,
   "id": "mediakiosk",
   "name": "MediaKiosk",
-  "description": "Medi\u00e1ln\u00ed kiosek pro m\u00edstn\u00ed displej a TV. Startuj z existuj\u00edc\u00ed grafick\u00e9 relace.",
+  "description": "Mediální kiosek pro místní displej a TV. Startuj z existující grafické relace.",
   "default_action": "run",
   "source": {
-    "repository": "/home/antonin/Projects/MediaKiosk",
-    "branch": "main"
+    "type": "direct"
   },
+  "deployments": {},
   "environment": {
     "XDG_CONFIG_HOME": "{instance}/config",
     "XDG_DATA_HOME": "{instance}/data",
@@ -43,11 +43,26 @@
       "/usr/bin/python3",
       "{release}/deploy/appsteward.py",
       "idle"
+    ],
+    "prepare": [
+      "/usr/bin/python3",
+      "{release}/deploy/appsteward.py",
+      "prepare"
+    ],
+    "activate": [
+      "/usr/bin/python3",
+      "{release}/deploy/appsteward.py",
+      "activate"
+    ],
+    "deactivate": [
+      "/usr/bin/python3",
+      "{release}/deploy/appsteward.py",
+      "deactivate"
     ]
   },
   "actions": {
     "catalog": {
-      "description": "Katalog podporovan\u00fdch webov\u00fdch a extern\u00edch aplikac\u00ed.",
+      "description": "Katalog podporovaných webových a externích aplikací.",
       "command": [
         "/usr/bin/python3",
         "{release}/deploy/appsteward.py",
@@ -55,12 +70,123 @@
       ]
     },
     "diagnostics": {
-      "description": "Kontrola konfigurace, knihoven a n\u00e1stroj\u016f bez spu\u0161t\u011bn\u00ed GUI.",
+      "description": "Kontrola konfigurace, knihoven a nástrojů bez spuštění GUI.",
       "command": [
         "/usr/bin/python3",
         "{release}/deploy/appsteward.py",
         "check"
       ]
+    },
+    "migration-plan": {
+      "description": "Inventář převzetí konfigurace, profilu a spouštěčů bez změn.",
+      "command": [
+        "/usr/bin/python3",
+        "{release}/deploy/appsteward.py",
+        "migration-plan"
+      ]
+    },
+    "activate-launchers": {
+      "description": "Převzít stabilní spouštěče do vybrané instance; původní data zachová.",
+      "command": [
+        "/usr/bin/python3",
+        "{release}/deploy/appsteward.py",
+        "activate"
+      ],
+      "requires_stopped": true
+    },
+    "restore-launchers": {
+      "description": "Obnovit původní spouštěče; nemaže data ani původní instalaci.",
+      "command": [
+        "/usr/bin/python3",
+        "{release}/deploy/appsteward.py",
+        "deactivate"
+      ],
+      "requires_stopped": true
+    },
+    "live-tv-demo": {
+      "description": "Interaktivní demo Živé TV bez tuneru; ukončení přes stop.",
+      "command": [
+        "/usr/bin/python3",
+        "{release}/deploy/session.py",
+        "--demo-live-tv"
+      ],
+      "requires_stopped": true,
+      "timeout": 86400
+    },
+    "system-status": {
+      "description": "Systémový inventář bez změn a bez sudo; nečitelný stav zůstává neověřený.",
+      "command": [
+        "/usr/bin/python3",
+        "{release}/deploy/system.py",
+        "status"
+      ]
+    },
+    "system-setup": {
+      "description": "Závislosti/DRM, uinput, napájení, kurzor a splash podle výslovných přepínačů. --help / --dry-run.",
+      "command": [
+        "/usr/bin/python3",
+        "{release}/deploy/system.py",
+        "setup"
+      ],
+      "requires_stopped": true,
+      "terminal": true,
+      "timeout": 3600
+    },
+    "system-refresh": {
+      "description": "Obnovit již zapnuté napájení a boot splash po aktualizaci. --dry-run vypíše plán.",
+      "command": [
+        "/usr/bin/python3",
+        "{release}/deploy/system.py",
+        "refresh"
+      ],
+      "requires_stopped": true,
+      "terminal": true,
+      "timeout": 3600
+    },
+    "system-restore": {
+      "description": "Vrátit jednu funkci: power, cursor nebo boot-splash. Nevrací kód ani aplikační data.",
+      "command": [
+        "/usr/bin/python3",
+        "{release}/deploy/system.py",
+        "restore"
+      ],
+      "requires_stopped": true,
+      "terminal": true,
+      "timeout": 3600
+    },
+    "make-launcher": {
+      "description": "Připravit stabilní launcher pro danou instanci; vyžaduje --wrapper, --instance, --output.",
+      "command": [
+        "/usr/bin/python3",
+        "{release}/deploy/appsteward.py",
+        "launcher"
+      ]
+    },
+    "moode-profile": {
+      "description": "Připravit nový xinit profil; --help vypíše vstupy. Nic neaktivuje.",
+      "command": [
+        "/usr/bin/python3",
+        "{release}/deploy/moode.py"
+      ]
+    },
+    "reboot-schedule": {
+      "description": "Výslovně naplánovat restart zařízení za minutu.",
+      "command": [
+        "sudo",
+        "shutdown",
+        "-r",
+        "+1"
+      ],
+      "terminal": true
+    },
+    "reboot-cancel": {
+      "description": "Zrušit naplánované vypnutí/restart přes shutdown -c.",
+      "command": [
+        "sudo",
+        "shutdown",
+        "-c"
+      ],
+      "terminal": true
     }
   },
   "credentials": {},
