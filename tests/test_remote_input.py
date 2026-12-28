@@ -1,0 +1,124 @@
+"""Synthetic foreground keyboard tests; no receiver or evdev permissions required."""
+import os
+import unittest
+from types import SimpleNamespace
+from unittest.mock import Mock
+os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+try:
+    from PySide6.QtCore import QEvent, Qt
+    from PySide6.QtGui import QKeyEvent
+    from PySide6.QtWidgets import QApplication, QWidget, QLineEdit, QDialog
+    from mediakiosk.remote_input import RemoteInputRouter
+    QT = True
+except ImportError:
+    QT = False
+from mediakiosk.remote_profile import DEFAULT_BINDINGS, validate_profile
+
+
+class ProfileTests(unittest.TestCase):
+    def test_profile(self):
+        self.assertEqual(len(set(DEFAULT_BINDINGS.values())), 10)
+        self.assertEqual(DEFAULT_BINDINGS['Return'], DEFAULT_BINDINGS['Enter'])
+        validate_profile({'bindings': {'F1': None}})
+        for profile in ({'enabled': 1}, {'bindings': []}, {'bindings': {'F1': []}}, {'bindings': {'NoKey': 'stop'}}, {'bindings': {'F1': 'up'}}):
+            with self.assertRaises(ValueError):
+                validate_profile(profile)
+
+
+@unittest.skipUnless(QT, 'Qt unavailable')
+class RouterTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        self.window = QWidget()
+        self.window.show()
+        self.window.activateWindow()
+        self.app.processEvents()
+        self.dispatch = Mock()
+        self.router = RemoteInputRouter(self.window, self.dispatch)
+        self.addCleanup(self.window.close)
+        self.addCleanup(lambda: self.app.removeEventFilter(self.router))
+
+    def event(self, key, kind=QEvent.Type.KeyPress, repeat=False, target=None, modifiers=Qt.KeyboardModifier.NoModifier):
+        return self.router.eventFilter(target or self.window, QKeyEvent(kind, key, modifiers, '', repeat))
+
+    def test_all_keys_and_single_press(self):
+        for name, action in DEFAULT_BINDINGS.items():
+            key = getattr(Qt.Key, 'Key_' + name)
+            handled = self.event(key)
+            if action in ('up', 'down', 'left', 'right', 'activate'):
+                self.assertFalse(handled)
+                if action == 'activate':
+                    self.assertTrue(self.event(key, repeat=True))
+                    self.assertFalse(self.event(key, QEvent.Type.KeyRelease))
+                continue
+            self.assertTrue(handled)
+            self.dispatch.assert_called_with(action)
+            count = self.dispatch.call_count
+            self.assertTrue(self.event(key, repeat=True))
+            self.assertTrue(self.event(key))
+            self.assertEqual(self.dispatch.call_count, count)
+            self.assertTrue(self.event(key, QEvent.Type.KeyRelease))
+            self.event(key)
+            self.assertEqual(self.dispatch.call_count, count + 1)
+            self.event(key, QEvent.Type.KeyRelease)
+        self.assertFalse(self.event(Qt.Key.Key_Z))
+
+    def test_editor_modifiers_modal_and_foreign_window(self):
+        editor = QLineEdit(self.window)
+        editor.show(); editor.setFocus(); self.app.processEvents()
+        self.assertFalse(self.event(Qt.Key.Key_Backspace, target=editor))
+        self.assertFalse(self.event(Qt.Key.Key_Left, target=editor))
+        editor.clearFocus()
+        self.assertFalse(self.event(Qt.Key.Key_F1, modifiers=Qt.KeyboardModifier.ControlModifier))
+        dialog = QDialog(self.window)
+        dialog.setModal(True); dialog.show(); dialog.activateWindow(); self.app.processEvents()
+        self.assertFalse(self.event(Qt.Key.Key_F1, target=dialog))
+        dialog.close()
+        foreign = QWidget()
+        self.assertFalse(self.event(Qt.Key.Key_F1, target=foreign))
+        foreign.close()
+        self.dispatch.assert_not_called()
+
+    def test_deactivate_and_configuration(self):
+        self.event(Qt.Key.Key_F1)
+        self.router.eventFilter(self.window, QEvent(QEvent.Type.WindowDeactivate))
+        self.assertFalse(self.router.held)
+        self.event(Qt.Key.Key_F1)
+        self.assertEqual(self.dispatch.call_count, 2)
+        self.router.configure({'enabled': False})
+        self.assertFalse(self.event(Qt.Key.Key_F1))
+        self.router.configure({'bindings': {'F1': 'stop'}})
+        self.event(Qt.Key.Key_F1)
+        self.dispatch.assert_called_with('stop')
+        self.assertEqual(self.router.diagnostics()['status'], 'generic keyboard')
+
+    def test_dispatch_local_media_and_home(self):
+        from mediakiosk.window import MainWindow
+        button = Mock()
+        window = SimpleNamespace(media_command=Mock(), activateWindow=Mock(),
+                                 buttons={'test': button}, selected='test')
+        MainWindow.remote_action(window, 'play_pause')
+        window.media_command.assert_called_with(164, local=True)
+        MainWindow.remote_action(window, 'stop')
+        window.media_command.assert_called_with(166, local=True)
+        MainWindow.remote_action(window, 'home')
+        button.setFocus.assert_called_once()
+
+    def test_back_and_context_dispatch(self):
+        from mediakiosk.window import MainWindow
+        from unittest.mock import patch
+        window = SimpleNamespace(control_app=object(), show_remote_controls=Mock())
+        MainWindow.remote_action(window, 'back')
+        window.show_remote_controls.assert_called_once()
+        view = Mock()
+        view.history.return_value.canGoBack.return_value = True
+        window.control_app = None
+        window.current = SimpleNamespace(view=view)
+        MainWindow.remote_action(window, 'back')
+        view.back.assert_called_once()
+        with patch('mediakiosk.window.context_menu_for_focus') as menu:
+            MainWindow.remote_action(window, 'context_menu')
+            menu.assert_called_once()

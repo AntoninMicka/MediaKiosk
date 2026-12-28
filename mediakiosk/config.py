@@ -41,6 +41,8 @@ def validate(cfg):
     live_tv = cfg.get('liveTV', {})
     if not isinstance(live_tv, dict) or type(live_tv.get('enabled', False)) is not bool:
         raise ValueError('Neplatné nastavení živé TV.')
+    from .remote_profile import validate_profile
+    validate_profile(cfg.get('remoteInput', {}))
     ids = set()
     for a in cfg['applications']:
         if not re.fullmatch(r'[a-zA-Z0-9_-]+',a['id']) or a['id'] in ids:

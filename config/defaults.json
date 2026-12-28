@@ -54,5 +54,15 @@
   },
   "liveTV": {
     "enabled": false
+  },
+  "remoteInput": {
+    "enabled": true,
+    "bindings": {
+      "F1": "play_pause",
+      "F2": "stop",
+      "Pause": "back",
+      "F3": "context_menu",
+      "Backspace": "home"
+    }
   }
 }

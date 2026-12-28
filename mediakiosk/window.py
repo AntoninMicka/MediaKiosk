@@ -18,6 +18,7 @@ from .input import InputManager
 from .smart_home_embedded import SmartHomeDashboard
 from .presentation import PresentationGuard, VirtualPointer
 from .remote import RemoteControlWidget
+from .remote_input import RemoteInputRouter, context_menu_for_focus
 from .external import ExternalApplication, focus_window, focused_window, command
 
 class ExternalWindow(QWidget):
@@ -99,6 +100,21 @@ class MainWindow(QMainWindow):
         self.apply_apps()
         QApplication.instance().screenAdded.connect(self.screens_changed); QApplication.instance().screenRemoved.connect(self.screen_removed)
         self.setStyleSheet('''QMainWindow,QWidget{background:#181b20;color:#e5e9ef;font-size:15px;} QPushButton{background:#303742;border:1px solid #49515d;border-radius:5px;padding:6px;min-height:30px;} QPushButton:checked{background:#33577c;} QPushButton:disabled{color:#777;background:#24272c;} QLineEdit,QComboBox,QSpinBox,QListWidget{background:#222832;border:1px solid #49515d;padding:4px;} QSlider::groove:vertical{background:#353e49;width:10px;border-radius:5px;} QSlider::handle:vertical{background:#89b7e5;height:22px;margin:0 -7px;border-radius:7px;}''')
+        self.remote_input=RemoteInputRouter(self,self.remote_action,cfg.get("remoteInput",{}))
+    def remote_action(self,action):
+        if action in ("play_pause","stop"):
+            self.media_command(164 if action=="play_pause" else 166,local=True)
+        elif action=="home":
+            self.activateWindow()
+            button=self.buttons.get(self.selected) or next(iter(self.buttons.values()),None)
+            if button:button.setFocus()
+        elif action=="back":
+            if self.control_app is not None:self.show_remote_controls()
+            elif isinstance(self.current,LiveTvPage):self.current.show_controls(False)
+            elif self.current is not None and hasattr(self.current,"view"):
+                if self.current.view.history().canGoBack():self.current.view.back()
+        elif action=="context_menu":
+            context_menu_for_focus()
     def moveEvent(self,event):
         super().moveEvent(event)
         current=getattr(self,'current',None)
@@ -131,8 +147,8 @@ class MainWindow(QMainWindow):
             self.remote.reset()
             self.tv.setGeometry(self.output_screen.geometry())
             if isinstance(self.current,ExternalApplication):self.current.set_external(True)
-    def media_command(self,code):
-        if not self.external or self.current is None or self.control_app is not None:return
+    def media_command(self,code,local=False):
+        if (not self.external and not local) or self.current is None or self.control_app is not None:return
         target=self.current
         if isinstance(target,(LiveTvPage,SmartHomeDashboard)):return
         if isinstance(target,ExternalApplication):
@@ -140,7 +156,7 @@ class MainWindow(QMainWindow):
         else:
             self.remote.status.setText('Ovládám webový přehrávač…')
             target.media.run(code,self.remote.status.setText,
-                allowed=lambda:not self.shutting and self.external and self.current is target and self.control_app is None)
+                allowed=lambda:not self.shutting and (self.external or local) and self.current is target and self.control_app is None)
     def target_id(self):
         if not self.external or self.current is None or getattr(self,'control_app',None) is not None:return None
         return self.current.target if isinstance(self.current,ExternalApplication) else int(self.tv.winId())
@@ -441,6 +457,7 @@ class MainWindow(QMainWindow):
         except (OSError,ValueError) as ex:QMessageBox.warning(self,'Chyba uložení',str(ex));return
         drm_changed = self.cfg.get('drm', {}) != dlg.cfg.get('drm', {})
         routing_changed = any(self.cfg['audio'].get(k, '') != dlg.cfg['audio'].get(k, '') for k in ('card','pulseSink','playbackDevice'))
+        self.remote_input.configure(dlg.cfg.get("remoteInput",{}))
         self.cfg=dlg.cfg; self.audio.configure(self.cfg['audio']); self.hardware.configure(self.cfg.get('hardware',{})); self.apply_apps()
         if drm_changed:
             QMessageBox.information(self, 'DRM nastavení uloženo', 'Pro načtení Widevine restartuj MediaKiosk.')

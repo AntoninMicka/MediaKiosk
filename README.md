@@ -384,3 +384,48 @@ Interaktivní demo s ukázkovými kanály (bez tuneru a bez změn konfigurace):
 samostatný ovládací panel; **← Zpět** vrátí obraz se skrytým ovládáním.
 Snímky skrytého ovládání, překrytí i samostatného panelu lze vytvořit bez desktopu:
 `QT_QPA_PLATFORM=offscreen /usr/bin/python3 demo_live_tv.py --screenshots /tmp/live-tv-demo`.
+
+### DOBE TP4-018 (USB 3151:3000)
+
+Výchozí profil `dobe-tp4-018` přijímá běžné Qt klávesové události pouze
+v aktivním okně MediaKiosku (režim A). Nevyžaduje evdev čtení, root ani nová
+oprávnění. Aplikace startuje i bez přijímače. V tomto režimu nelze odlišit
+ovladač od běžné klávesnice ani potvrdit jeho připojení.
+
+| Tlačítko / klávesa | Funkce |
+| --- | --- |
+| Šipky | Původní navigace aktivního prvku, včetně systémového opakování |
+| OK a × / Return, Enter | Původní potvrzení, bez automatického opakování |
+| △ / F1 | Přehrát/pozastavit |
+| □ / F2 | Zastavit |
+| ↩ / Pause | Zpět: zavřít ovládací překryv nebo historie prohlížeče |
+| ≡ / F3 | Kontextová nabídka prvku s fokusem, pokud ji nabízí |
+| ○ / Backspace | Hlavní nabídka: fokus na spodní lištu aplikací; přehrávání pokračuje |
+
+OK a × mají identické hardwarové kódy a nelze je rozlišit. Symboly ostatních
+tlačítek vycházejí z dodaného měření a je třeba je potvrdit na přijímači.
+Při psaní textu zůstává Backspace editací; modální dialogy a otevřená menu
+si ponechávají vlastní ovládání. Modifikované zkratky nejsou přemapovány.
+Sémantické příkazy se provedou jednou na stisk, bez druhého časovače.
+
+V uživatelském `config.json` lze doplnit `remoteInput` stejně jako v
+`config/defaults.json`. `enabled: false` profil vypne; položky `bindings`
+přepisují jednotlivé výchozí vazby, `null` konkrétní vazbu vypne. Podporované
+klávesy jsou Up/Down/Left/Right/Return/Enter/F1/F2/Pause/F3/Backspace,
+akce up/down/left/right/activate/play_pause/stop/back/context_menu/home.
+Navigační akce ponechávají původní Qt chování klávesy; změna klávesy na jiný
+směr není v tomto MVP implementována. Změny konfigurace se načtou po restartu.
+Diagnostika je dostupná přes `MainWindow.remote_input.diagnostics()` a uvádí
+profil, režim, obecný klávesnicový stav a poslední sémantickou akci;
+běžné stisky ani text se nelogují.
+
+Přehrávání webového média používá existující ovládání HTML přehrávače, nyní
+i na místním displeji. Živá TV zatím nemá připojený zdroj přehrávání a tyto
+příkazy u ní nic neprovádějí. Samostatná externí aplikace ve vlastním okně
+nedodává klávesové události Qt MediaKiosku; její vyhrazené ovládání by
+vyžadovalo další samostatně dohodnutý krok. Evdev backend není součástí MVP.
+
+Lokálně ověřeno syntetickými Qt událostmi: mapování, neznámé klávesy,
+stisk/uvolnění/opakování, deaktivace, konfigurace, textový vstup, dialogy,
+cizí okno a směrování mediálních příkazů. Fyzický DOBE, probuzení/hotplug,
+webové editory v Chromium, KDE/Wayland a Raspberry Pi zatím neověřeny.
