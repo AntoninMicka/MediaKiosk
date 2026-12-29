@@ -1286,3 +1286,52 @@ Syntetický HEVC/AAC-LATM test v Xvfb a českém locale prošel 100 rychlými
 změnami TV/radio streamu po 80 ms. Původní občasný pád na Pi se při místním
 testu nepodařilo reprodukovat ani před úpravou; ochrana proti zastaralým
 událostem a nové logování tedy nejsou důkazem odstranění cílové příčiny.
+
+
+### Pády GUI při vyčerpání deskriptorů (Pi / libmpv)
+
+Dodaný log z 29. 12. 2026 potvrzuje v 18:49:22 a 18:54:42 `SIGSEGV`
+po `export failed`, `Too many open files` a selhání alokace Mesa bufferu.
+Nejde o důkaz odpojeného HDMI ani chybějícího xinput: proces v tu chvíli
+nedokázal vytvořit ani rouru pro spuštění příkazu. Nedostupné čtení DRM
+se proto nepovažuje za odpojení a chyba spuštění xinput uvádí skutečný důvod.
+
+Velmi přesně odpovídá [úniku fences v libmpv #17217](https://github.com/mpv-player/mpv/issues/17217),
+jehož [upstream oprava #17303](https://github.com/mpv-player/mpv/pull/17303)
+přestává vytvářet fences pro externí swapchain libmpv. Pro instalovanou
+knihovnu aplikace používá omezené náhradní řešení: pouze renderer V3D/VC4,
+desktopové OpenGL 2.1–3.1, kde GL_ARB_sync není povinnou součástí jádra.
+Libmpv nedostane volitelnou funkci vytváření fences a má `opengl-glfinish=yes`.
+Synchronizace se dokončí přes glFinish, což může ovlivnit výkon. Funkce Qt,
+prohlížeče, hardwarové dekódování ani limity deskriptorů se tím nemění.
+Na OpenGL >=3.2 či OpenGL ES se tato cesta nezapíná; tam je potřeba opravená
+knihovna. Po aktualizaci libmpv s upstream opravou lze náhradní řešení odstranit.
+
+Při inicializaci TV se loguje verze OpenGL, renderer a zapnutí ochrany;
+během přehrávání každých 30 sekund počet deskriptorů GUI a jeho limit.
+Po uživatelském nasazení na Pi ověř alespoň 20 minut souvislého vysílání
+s přepínáním, místním/TV oknem a skutečným 1080p50: počet nesmí soustavně
+růst, nesmí se vracet `export failed`, obraz i zvuk musí zůstat plynulé.
+Příslušné řádky z instance lze vypsat bez přihlašovacích údajů:
+
+```bash
+rg 'ochrana proti úniku|deskriptory|export failed|Too many open files|SIGSEGV' \
+  ~/.local/share/appsteward/mediakiosk/state/mediakiosk/session.log
+```
+
+Volitelný místní test umí `--soak-seconds 60` a
+`--exercise-pi-fence-workaround` spolu s `MESA_GL_VERSION_OVERRIDE=3.1
+MESA_GLSL_VERSION_OVERRIDE=140`. Druhý přepínač simuluje pouze identitu
+rendereru v testu; neověřuje ovladač V3D. Report obsahuje vzorky počtu
+otevřených deskriptorů. Test používá generovaný obraz, ticho a nulový zvukový
+výstup, ne fyzický tuner či televizor.
+
+
+Místní ověření této úpravy: **247 testů, OK, 1 vynechaný** (volitelný
+externí AppSteward). Nativní test se skutečným libmpv, vynuceným desktopovým
+OpenGL 3.1 a simulovanou identitou V3D prošel 100 změnami TV/radio po 80 ms,
+přesunem mezi dvěma okny a následným 60sekundovým přehráváním. Během
+61 vzorků souvislého přehrávání bylo 111–120 deskriptorů (na konci 113),
+bez soustavného růstu; žádné chyby,
+stream byl uvolněn. Jde o místní softwarový renderer v Xvfb, ne reprodukci
+úniku ovladače Pi. Přijetí opravy na fyzickém cíli zůstává otevřené.

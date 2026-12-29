@@ -118,7 +118,7 @@ class TouchMapper(QObject):
         if error == QProcess.ProcessError.FailedToStart:
             self.timeout.stop()
             self.job = None
-            self.report('Dotyk: chybí xinput; nainstaluj jej instalačním skriptem.')
+            self.report('Dotyk: nelze spustit xinput: '+self.proc.errorString())
 
     def stop(self):
         self.stopped = True

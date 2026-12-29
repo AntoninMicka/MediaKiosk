@@ -2,7 +2,7 @@ import ctypes as C
 from types import SimpleNamespace
 import unittest
 from PySide6.QtCore import QByteArray
-from mediakiosk.gl_context import proc_address
+from mediakiosk.gl_context import proc_address, pi_fence_workaround, render_proc_address
 from mediakiosk.mpv_core import MpvCore,GLInit
 
 
@@ -55,3 +55,24 @@ class GlContextTests(unittest.TestCase):
         core.lib=SimpleNamespace(mpv_error_string=lambda code:b'unsupported format')
         with self.assertRaisesRegex(RuntimeError,'OpenGL.*unsupported format.*-3'):
             core.check(-3,'vytvoření OpenGL render kontextu')
+
+
+class PiFenceTests(unittest.TestCase):
+    def context(self, version=(3, 1), es=False):
+        fmt=SimpleNamespace(majorVersion=lambda: version[0], minorVersion=lambda: version[1])
+        return SimpleNamespace(format=lambda:fmt, isOpenGLES=lambda:es,
+                               getProcAddress=lambda name:123)
+
+    def test_only_optional_sync_on_pi_desktop_gl(self):
+        self.assertTrue(pi_fence_workaround(self.context(), 'V3D 7.1.10'))
+        self.assertTrue(pi_fence_workaround(self.context(), 'VC4 V3D 2.1'))
+        for version, es, renderer in [((3,2),False,'V3D'), ((3,1),True,'V3D'),
+                                      ((2,0),False,'VC4'), ((3,1),False,'llvmpipe')]:
+            self.assertFalse(pi_fence_workaround(self.context(version,es), renderer))
+
+    def test_hide_only_fence_creation_from_mpv(self):
+        context=self.context()
+        self.assertEqual(render_proc_address(context,b'glFenceSync',True),0)
+        self.assertEqual(render_proc_address(context,b'glFenceSync',False),123)
+        self.assertEqual(render_proc_address(context,b'glFinish',True),123)
+        self.assertEqual(render_proc_address(context,b'glDeleteSync',True),123)

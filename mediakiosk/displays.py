@@ -1,5 +1,6 @@
 """Display evidence and an opt-in Xorg layout applied before Qt initialization."""
 import hashlib
+import os
 import re
 from pathlib import Path
 
@@ -10,10 +11,15 @@ def connector_name(name):
 
 def drm_connectors(root='/sys/class/drm'):
     result = {}
-    for path in Path(root).glob('card*-*'):
+    try:
+        paths = [Path(root)/name for name in os.listdir(root) if re.match(r'^card\d+-', name)]
+    except OSError:
+        return None  # Unavailable evidence must never look like unplugging a TV.
+    for path in paths:
         try:
             status = (path/'status').read_text().strip()
         except OSError:
+            result[connector_name(path.name)] = None
             continue
         try:
             edid = (path/'edid').read_bytes()
@@ -27,6 +33,9 @@ def drm_connectors(root='/sys/class/drm'):
 
 
 def output_loss_reason(name, baseline, current):
+    if current is None:
+        return ''
+    baseline = baseline or {}
     key = connector_name(name)
     before, now = baseline.get(key), current.get(key)
     if now is not None and now['status'] == 'disconnected':

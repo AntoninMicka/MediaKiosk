@@ -27,6 +27,16 @@ class DisplayTests(unittest.TestCase):
             self.assertTrue(output_loss_reason('HDMI-1',before,{}))
     def test_missing_evidence_is_not_disconnection(self):
         self.assertEqual(output_loss_reason('unknown',{},{}),'')
+    def test_unreadable_drm_snapshot_is_not_disconnection(self):
+        baseline={'HDMI-1':{'status':'connected','edid':'abc'}}
+        with patch('mediakiosk.displays.os.listdir',side_effect=OSError(24,'Too many open files')):
+            snapshot=drm_connectors()
+        self.assertIsNone(snapshot)
+        self.assertEqual(output_loss_reason('HDMI-1',baseline,snapshot),'')
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d)/'card0-HDMI-A-1').mkdir()
+            self.assertEqual(output_loss_reason('HDMI-1',baseline,drm_connectors(d)),'')
+
     def test_ambiguous_cards(self):
         with tempfile.TemporaryDirectory() as d:
             for card in (0,1):

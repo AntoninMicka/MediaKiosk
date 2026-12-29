@@ -2,8 +2,11 @@
 from PySide6.QtCore import QTimer, Signal, Qt
 from PySide6.QtOpenGLWidgets import QOpenGLWidget
 from .mpv_core import MpvCore
-from .gl_context import proc_address, context_summary
+from .gl_context import render_proc_address, context_summary, renderer_name, pi_fence_workaround
 import logging
+import os
+import time
+import resource
 from .routing import native_audio_device
 
 
@@ -20,6 +23,7 @@ class MpvVideo(QOpenGLWidget):
         self.active_url = None
         self.load_ticket = None
         self.video_frames = 0
+        self.next_fd_log = 0
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.timer = QTimer(self)
         self.timer.setInterval(10)
@@ -34,9 +38,14 @@ class MpvVideo(QOpenGLWidget):
         try:
             if context is None or not context.isValid():
                 raise RuntimeError('Qt nevytvořilo platný OpenGL kontext.')
-            if self.core is None: self.core = MpvCore(native_audio_device(self.audio), timeout=self.timeout)
+            renderer = renderer_name(context)
+            avoid_fences = pi_fence_workaround(context, renderer)
+            logging.getLogger(__name__).info('TV: %s, renderer=%s, ochrana proti úniku GL fences=%s',
+                                             context_summary(context), renderer, avoid_fences)
+            if self.core is None:
+                self.core = MpvCore(native_audio_device(self.audio), timeout=self.timeout, gl_finish=avoid_fences)
             phase = 'vytvoření OpenGL render kontextu'
-            self.core.create_gl(lambda name: proc_address(context, name))
+            self.core.create_gl(lambda name: render_proc_address(context, name, avoid_fences))
             context.aboutToBeDestroyed.connect(self.release_gl, Qt.ConnectionType.DirectConnection)
             self.broken = False
             self.ready.emit()
@@ -66,6 +75,14 @@ class MpvVideo(QOpenGLWidget):
 
     def tick(self):
         if not self.core or self.broken: return
+        if self.active_url and time.monotonic() >= self.next_fd_log:
+            self.next_fd_log = time.monotonic()+30
+            try:
+                count = len(os.listdir('/proc/self/fd'))
+                logging.getLogger(__name__).info('TV: otevřené deskriptory=%s, limit=%s',
+                                                 count, resource.getrlimit(resource.RLIMIT_NOFILE)[0])
+            except OSError as error:
+                logging.getLogger(__name__).warning('TV: počet deskriptorů nelze přečíst, errno=%s', error.errno)
         events = self.core.events()
         if self.active_url and any(event == 5 and error < 0 and ticket == self.load_ticket for event, error, ticket in events):
             self.failed.emit('TV: přehrávač odmítl stream.'); return

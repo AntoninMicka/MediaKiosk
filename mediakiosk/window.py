@@ -394,7 +394,7 @@ class MainWindow(QMainWindow):
         if self.current is None or not self.current.spec['allowExternalDisplay']:return
         s=self.external_screen()
         if s is None:return
-        evidence=drm_connectors(); entry=evidence.get(connector_name(s.name()))
+        evidence=drm_connectors(); entry=(evidence or {}).get(connector_name(s.name()))
         if entry and entry['status']=='disconnected':
             QMessageBox.information(self,'Výstup','Vybraný fyzický výstup je odpojen.'); return
         self.statusBar().hide()

@@ -49,7 +49,7 @@ def pointer(value):
 
 
 class MpvCore:
-    def __init__(self, audio_device='auto', video=True, timeout=8):
+    def __init__(self, audio_device='auto', video=True, timeout=8, gl_finish=False):
         path = find_library('mpv')
         if not path: raise RuntimeError('TV: chybí libmpv2; spusť instalátor s --with-tv.')
         self.lib = C.CDLL(path)
@@ -85,6 +85,7 @@ class MpvCore:
                                 'volume': '100', 'volume-max': '100', 'audio-display': 'no',
                                 'network-timeout': str(timeout), 'video-timing-offset': '0.005', 'demuxer': 'lavf',
                                 'demuxer-lavf-format': 'mpegts', 'hwdec': 'auto-copy',
+                                'opengl-glfinish': 'yes' if gl_finish else 'no',
                                 'cache': 'yes', 'demuxer-max-bytes': '8MiB',
                                 'demuxer-max-back-bytes': '0', 'ytdl': 'no'}.items():
                 self.check(self.lib.mpv_set_option_string(self.handle, name.encode(), value.encode()), 'nastavení '+name)

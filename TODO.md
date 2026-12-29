@@ -113,7 +113,8 @@ Integrace Android Auto/CarPlay, vlastní streamovací backendy, fork moOde/LIVI,
 
 ## Živá TV – hlášení po nasazení
 
-- [ ] Občasný pád při změně kanálu na Pi: získat rozlišení celý proces / stream, přesné stanice a čas + návratový kód/signál/stack ze session.log. Místní test 100 rychlých změn prošel; příčina cílového pádu není potvrzená.
+- [x] Získat log pádů: 18:49:22 a 18:54:42 potvrzeno vyčerpání deskriptorů, selhání Mesa a SIGSEGV celého GUI. Velmi přesná shoda s libmpv #17217; doplněno omezené ošetření volitelného GL sync na Pi a měření deskriptorů.
+- [ ] Po nasazení na Pi potvrdit odstranění růstu deskriptorů a pádů alespoň 20min přehráváním/přepínáním; ověřit výkon synchronizace glFinish na 1080p50.
 - [x] Ošetřit opožděné odpovědi starého loadfile a síťového spojení při přepnutí.
 - [x] Read-only porovnání channel/list a channel/grid přes `diagnostics --tv-channels`, bez streamování, ladění či admin práv.
-- [ ] Ověřit konkrétní chybějící stanice / předpokládaný MUX 24 v aktuálním Tvheadendu. Původní scan bez locku není aktuální důkaz.
+- [x] Doplnění chybějících kanálů vyřešil uživatel; další ladění multiplexů není rozpracované.
