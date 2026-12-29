@@ -42,7 +42,19 @@ class LiveTvTests(unittest.TestCase):
         self.assertFalse(dialog.live_tv_enabled.isChecked())
         dialog.live_tv_enabled.setChecked(True)
         dialog.accept()
-        self.assertEqual(dialog.cfg['liveTV'], {'enabled': True})
+        self.assertTrue(dialog.cfg['liveTV']['enabled'])
+        self.assertEqual(dialog.cfg['liveTV']['tvheadend']['profile'], 'pass')
+
+    def test_same_channel_can_be_started_again_after_stop(self):
+        page = LiveTvPage({'id':'live-tv'})
+        self.addCleanup(page.close)
+        page.selection.set_channels([{'id':'one','name':'Stanice'}])
+        requested = Mock()
+        page.selection.channelRequested.connect(requested)
+        page.selection.select(0)
+        page.selection.select(0)
+        self.assertEqual(requested.call_count,2)
+        requested.assert_called_with('one')
 
     def test_move_to_tv_and_back_uses_dedicated_controls(self):
         page = LiveTvPage({'id': 'live-tv', 'name': 'Živá TV'})

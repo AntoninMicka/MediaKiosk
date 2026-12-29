@@ -53,7 +53,14 @@
     "monitorPower": false
   },
   "liveTV": {
-    "enabled": false
+    "enabled": false,
+    "tvheadend": {
+      "url": "http://127.0.0.1:9981",
+      "profile": "pass",
+      "timeout": 8,
+      "retries": 2,
+      "credentialsFile": ""
+    }
   },
   "remoteInput": {
     "enabled": true,

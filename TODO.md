@@ -100,3 +100,12 @@ Integrace Android Auto/CarPlay, vlastní streamovací backendy, fork moOde/LIVI,
 - [x] Dotyk při připojené TV funguje.
 - [x] Hlasitost funguje (bez rozšíření potvrzení na všechny kombinace rendererů).
 - [ ] Virtuální klávesnice: uživatel hlásí chybu „input device“, přesný výpis je potřeba doplnit. Fyzický dotyk tím není dotčen.
+
+
+## DVB-T2 / Tvheadend – integrace a fyzická akceptace
+
+- [x] Asynchronní Tvheadend adaptér, stránkování, Basic/Digest, soukromé údaje instance, UUID a EPG.
+- [x] Vložený libmpv/OpenGL zdroj v dosavadní LiveTvPage a sdílené DSI/HDMI správě, bez ffplay GUI.
+- [x] Společné audio směrování/master, asynchronní MPD stop, uvolnění streamu a omezená obnova.
+- [x] Volitelné instalační kroky pro klienta, existující/nový Tvheadend a idempotentní TV HAT overlay se zálohou.
+- [ ] Fyzická akceptace cílového Pi podle [provozního checklistu](OPERATIONS.md#diagnostika-a-akceptace): 1080p50 HEVC/AAC-LATM, A/V sync, DAC/HDMI, MPD přechody, tuner a výpadek signálu, HDMI hotplug a dotyk po reinstalaci/restartu.

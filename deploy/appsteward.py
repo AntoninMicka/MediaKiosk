@@ -94,13 +94,22 @@ def manifest(repository, branch='main'):
 def check():
     """Check candidate code/dependencies without starting Qt or writing user data."""
     from mediakiosk.config import load
-    load()
+    cfg = load()
     problems = []
     for module in ('PySide6.QtWidgets', 'PySide6.QtWebEngineWidgets', 'evdev'):
         try:
             importlib.import_module(module)
         except (ImportError, OSError) as exc:
             problems.append(f'{module}: {exc}')
+    if cfg.get('liveTV', {}).get('enabled'):
+        try:
+            importlib.import_module('PySide6.QtOpenGLWidgets')
+            from ctypes.util import find_library
+            if not find_library('mpv'): problems.append('Chybí libmpv2 (--with-tv).')
+            from mediakiosk.tvh_config import settings, credentials
+            credentials(settings(cfg['liveTV'].get('tvheadend', {})))
+        except (ImportError, OSError, ValueError):
+            problems.append('Živá TV: chybí závislosti nebo soukromé přihlašovací údaje nejsou dostupné.')
     required = ('amixer', 'pactl', 'xdotool', 'wmctrl', 'xinput', 'xset')
     missing = [name for name in required if shutil.which(name) is None]
     if missing:

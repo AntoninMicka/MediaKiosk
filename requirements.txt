@@ -2,3 +2,5 @@
 # For a development venv only (if wheels exist for your platform):
 PySide6>=6.8,<7
 evdev>=1.7,<2; sys_platform == "linux"
+# Optional native TV renderer additionally requires the OS libmpv2 library.
+# Full PySide6 wheels include QtNetwork/QtOpenGLWidgets; Debian uses --with-tv.

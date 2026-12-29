@@ -74,7 +74,7 @@ class ApplicationManager:
                 if spec['type']=='embedded':spec.setdefault('canOverlayRemote',True)
             self.specs[spec['id']]=spec
         for id,w in list(self.widgets.items()):
-            if id not in self.specs or any(w.spec.get(k)!=self.specs[id].get(k) for k in ('type','url','executable','arguments','integration','libraryPath','instanceDirectory','offline')):
+            if id not in self.specs or any(w.spec.get(k)!=self.specs[id].get(k) for k in ('type','url','executable','arguments','integration','libraryPath','instanceDirectory','offline','tvheadend','audio')):
                 self.drop(id)
             else: w.spec=self.specs[id]
     def get(self,id):
@@ -84,17 +84,34 @@ class ApplicationManager:
                 SmartHomeApplication(spec,self.parking) if spec.get('integration')=='smart-home' else
                 LiveTvPage(spec,self.parking) if spec['type']=='livetv' else
                 ExternalApplication(spec,self.parking) if spec['type']=='external' else Browser(spec,self.profile,self.parking))
-        self.active=id; return self.widgets[id]
+            if isinstance(self.widgets[id], LiveTvPage) and 'tvheadend' in spec:
+                self.widgets[id].connect_backend(spec['tvheadend'], spec['audio'], self.prepare_native_playback)
+        self.active=id
+        if isinstance(self.widgets[id], LiveTvPage): self.widgets[id].activate()
+        return self.widgets[id]
     def drop(self,id):
         w=self.widgets.pop(id,None)
         if w is not None:
-            if isinstance(w,(ExternalApplication,SmartHomeDashboard)):w.shutdown()
+            if isinstance(w,(ExternalApplication,SmartHomeDashboard,LiveTvPage)):w.shutdown()
             w.hide(); w.deleteLater()
         if self.active==id:self.active=None
     def park(self,w,retain=True):
         if w is None:return
-        id=w.spec['id']; w.hide(); w.setParent(self.parking)
+        id=w.spec['id']
+        if isinstance(w,LiveTvPage):w.deactivate()
+        w.hide(); w.setParent(self.parking)
         if isinstance(w,ExternalApplication):w.park()
         if not retain and not w.spec['keepAlive']: self.drop(id)
+    def prepare_native_playback(self, done):
+        browsers = [w for w in self.widgets.values() if isinstance(w, Browser)]
+        pending = len(browsers)
+        if not pending:
+            done(); return
+        def stopped(message):
+            nonlocal pending
+            pending -= 1
+            if pending == 0: done()
+        for browser in browsers: browser.media.run(166, stopped)
+
     def shutdown(self):
         for id in list(self.widgets): self.drop(id)

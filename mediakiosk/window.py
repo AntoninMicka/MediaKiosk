@@ -169,7 +169,9 @@ class MainWindow(QMainWindow):
     def media_command(self,code,local=False):
         if (not self.external and not local) or self.current is None or self.control_app is not None:return
         target=self.current
-        if isinstance(target,(LiveTvPage,SmartHomeDashboard)):return
+        if isinstance(target,LiveTvPage):
+            target.media_command(code); return
+        if isinstance(target,SmartHomeDashboard):return
         if isinstance(target,ExternalApplication):
             self.input.key(code,True); self.input.key(code,False)
         else:
@@ -265,7 +267,8 @@ class MainWindow(QMainWindow):
             tv_id='live-tv'
             while any(a['id']==tv_id for a in specs):tv_id+='_'
             specs.append({'id':tv_id,'name':'Živá TV','icon':'▣','type':'livetv',
-                          'enabled':True,'keepAlive':True,'allowExternalDisplay':True})
+                          'enabled':True,'keepAlive':True,'allowExternalDisplay':True,
+                          'tvheadend':self.cfg.get('liveTV',{}).get('tvheadend',{}), 'audio':dict(self.cfg['audio'])})
         self.apps.configure(specs)
         while self.bar_layout.count():
             item=self.bar_layout.takeAt(0)

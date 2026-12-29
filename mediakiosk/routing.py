@@ -37,3 +37,15 @@ def configure_browser_audio(audio, environ=None):
     if device:
         flags.append('--alsa-output-device='+device)
     env['QTWEBENGINE_CHROMIUM_FLAGS'] = shlex.join(flags)
+
+
+def native_audio_device(audio, environ=None):
+    """Adapt the existing shared routing to a native player, without global writes."""
+    env = os.environ if environ is None else environ
+    sink = audio.get('pulseSink', '') or env.get('PULSE_SINK', '')
+    if sink:
+        return 'pulse/'+sink
+    device = audio.get('playbackDevice', '')
+    if not device and audio.get('card'):
+        device = 'plughw:'+audio['card']+',0'
+    return 'alsa/'+device if device else 'auto'

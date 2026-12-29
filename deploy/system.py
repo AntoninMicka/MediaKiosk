@@ -13,7 +13,7 @@ import sys
 DEPLOY = Path(__file__).resolve().parent
 sys.path.insert(0, str(DEPLOY))
 sys.path.insert(0, str(DEPLOY.parent))
-from installer import PACKAGES
+from installer import PACKAGES, TV_PACKAGES
 
 
 def helper(name, *arguments):
@@ -32,13 +32,17 @@ def plan(args):
     if args.operation == 'refresh':
         return [helper('setup-power.py', '--refresh'), helper('boot-splash.py', 'refresh')]
     selected = any((args.dependencies, args.with_drm, args.input_controls,
-                    args.power_controls, args.boot_splash, args.show_cursor))
+                    args.power_controls, args.boot_splash, args.show_cursor, args.with_tv, args.with_tvheadend, args.tv_hat, args.tvheadend_permissions))
     if not selected:
         raise ValueError('Vyber alespoň jeden systémový krok; --help vypíše možnosti.')
     commands = []
     # Optional features need only their own packages unless base dependencies
     # were requested. Do not copy/manage the application with installer.main().
     packages = list(PACKAGES) if args.dependencies else []
+    if args.with_tv or args.with_tvheadend:
+        packages += TV_PACKAGES
+    if args.with_tvheadend:
+        packages.append('tvheadend')
     if args.with_drm:
         packages.append('libwidevinecdm0')
     if args.power_controls:
@@ -53,6 +57,8 @@ def plan(args):
                          'from mediakiosk.drm import find_widevine; '
                          'p=find_widevine(); print("Widevine CDM:", p or "nenalezen"); '
                          'raise SystemExit(0 if p else 2)'])
+    if args.tv_hat or args.with_tvheadend or args.tvheadend_permissions:
+        commands.append(helper('setup-tv.py', *(['--tv-hat'] if args.tv_hat else []), *(['--permissions'] if args.with_tvheadend or args.tvheadend_permissions else [])))
     if args.input_controls:
         commands.append(helper('setup-input.sh'))
     if args.power_controls:
@@ -148,7 +154,7 @@ def main(argv=None):
     sub = parser.add_subparsers(dest='operation', required=True)
     sub.add_parser('status', help='Read-only systémový inventář, bez sudo a bez změn.')
     setup = sub.add_parser('setup', help='Výslovná příprava vybraných systémových funkcí.')
-    for flag in ('dependencies', 'with-drm', 'input-controls', 'power-controls', 'boot-splash', 'show-cursor'):
+    for flag in ('dependencies', 'with-drm', 'input-controls', 'power-controls', 'boot-splash', 'show-cursor', 'with-tv', 'with-tvheadend', 'tv-hat', 'tvheadend-permissions'):
         setup.add_argument('--' + flag, action='store_true')
     refresh = sub.add_parser('refresh', help='Obnovit jen již zapnuté napájení a boot splash.')
     restore = sub.add_parser('restore', help='Vrátit jednu systémovou funkci původním helperem.')

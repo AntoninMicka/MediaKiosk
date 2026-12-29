@@ -899,3 +899,221 @@ Demo Živé TV je také akcí AppStewardu: `./mediakiosk.sh demo` v pracovním
 režimu, případně `action live-tv-demo` ve vybrané instanci. Používá stejný
 supervisor, takže se ukončuje přes odpovídající `stop` / `try-stop` a nesmí
 běžet současně s kioskem v téže instanci.
+
+## DVB-T2 přes Tvheadend
+
+Režim **Živá TV** nyní načítá skutečné stanice a EPG z Tvheadendu a přehrává
+původní HTTP MPEG-TS s profilem `pass`. Tuner vlastní výhradně Tvheadend.
+MediaKiosk neladí, neotevírá `/dev/dvb` a nemění jeho sítě, muxy ani stanice.
+Nevytváří PVR, timeshift ani HbbTV. Rozhlasové služby jsou dostupné ve stejném
+seznamu; audio-only stream nečeká na video snímky. Samostatný DVB rádio režim
+ani klasifikace podle názvů se nezavádí.
+
+### Instalace TV podpory
+
+U již funkčního Tvheadendu stačí doplnit klientské závislosti:
+
+```sh
+appsteward --instance "$HOME/apps/mediakiosk" action system-setup -- --with-tv --dry-run
+# Po kontrole plánu:
+appsteward --instance "$HOME/apps/mediakiosk" action system-setup -- --with-tv
+```
+
+Používají se pouze balíčky repozitáře cílového OS: `libmpv2`,
+`python3-pyside6.qtopenglwidgets`, `python3-pyside6.qtnetwork` a jejich závislosti.
+Při chybějícím balíčku se instalace zastaví s výpisem APT; nepřidává cizí
+repozitář. Volitelné přepínače stejné akce:
+
+- `--with-tvheadend`: instalace balíčku `tvheadend`, klientských závislostí
+  a kontrola skupiny `video` podle skutečného účtu služby.
+- `--tvheadend-permissions`: pouze kontrola/doplnění `video` pro již běžící
+  Tvheadend. Pokud účet nelze bezpečně určit, krok skončí bez změny oprávnění.
+  Nová skupina vyžaduje restart služby; ten se neprovádí automaticky.
+- `--tv-hat`: pouze na Pi 5 ověří aktivní `dtoverlay=rpi-tv` v
+  `/boot/firmware/config.txt`. Chybějící overlay přidá do `[all]`, původní soubor
+  nejprve uloží jako `config.txt.mediakiosk-tv-hat.bak`. Další spuštění jej
+  neduplikuje a zálohu nepřepisuje. DAC, DSI a další položky zachová. Změna
+  overlay vyžaduje restart zařízení, který helper jen oznámí.
+
+Tyto možnosti použij jen pro komponenty, které potřebuješ doplnit. Ověřený
+existující TV HAT a naladěný backend nepotřebují novou instalaci ani scan.
+Původní instalátor `./deploy/install.sh` má stejné `--with-tv`,
+`--with-tvheadend`, `--tv-hat` včetně lokální/SSH větve; nadále platí oddělení
+původní instalace od instance spravované AppStewardem. `system-refresh`
+při aktualizaci nepřidává HAT overlay ani neinstaluje Tvheadend.
+
+### Nastavení a přihlášení
+
+V **Nastavení → Živá TV** zapni záložku a vyplň backend, profil, timeout,
+počet opakování a případně soubor s přihlášením. Výchozí backend je
+`http://127.0.0.1:9981`, profil `pass`, timeout 8 sekund a nejvýše dvě opakování.
+Vzdálená adresa vyžaduje HTTPS s platným certifikátem. HTTP je povoleno jen
+pro loopback. URL nesmí obsahovat přihlášení, query ani cestu. Přesměrování
+serveru se nesledují a chyby TLS se neignorují.
+
+Fragment existujícího `config.json` (sloučit s dosavadní konfigurací):
+
+```json
+{
+  "liveTV": {
+    "enabled": true,
+    "tvheadend": {
+      "url": "http://127.0.0.1:9981",
+      "profile": "pass",
+      "timeout": 8,
+      "retries": 2,
+      "credentialsFile": "/absolutni/cesta/instance/config/mediakiosk/tvheadend.credentials.json",
+      "mpdHost": "127.0.0.1",
+      "mpdPort": 6600
+    }
+  }
+}
+```
+
+Staré konfigurace zůstávají platné; nové hodnoty se doplní výchozími za běhu,
+TV zůstává standardně vypnutá. Dosavadní `audio` a `display` se nemigrují.
+
+Pro backend vytvoř samostatný účet MediaKiosk s přístupem k požadovaným
+kanálům, EPG a streamingu, bez administrace a nahrávání. Nezapínej veřejný
+anonymní přístup. API stavů tuneru/subskripcí vyžaduje vyšší oprávnění a
+klient jej pro sledování nepoužívá. Zamítnutí seznamu profilů či detailního
+seznamu kanálů nepovyšuje účet: klient použije povolený seznam kanálů nebo
+ověří profil skutečným streamem.
+
+V projektu nebylo obecné úložiště hesel pro mediální backendy. TV používá
+soukromý soubor konkrétní lokální/vzdálené instance, mimo verzované soubory.
+Soubor musí patřit účtu grafické relace a nesmí být čitelný skupinou/ostatními
+(práva `600`); symlinky jsou odmítnuté. Vytvořit jej lze pod kiosk účtem
+následujícím příkazem, který heslo nevypíše a nepřepíše existující soubor:
+
+```sh
+python3 - <<'PY'
+import getpass, json, os
+from pathlib import Path
+path = Path(input('Absolutní cesta k soukromému souboru: ')).expanduser()
+if not path.is_absolute(): raise SystemExit('Použij absolutní cestu.')
+user = input('Tvheadend uživatel: ')
+password = getpass.getpass('Tvheadend heslo: ')
+path.parent.mkdir(parents=True, exist_ok=True)
+fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+with os.fdopen(fd, 'w') as stream:
+    json.dump({'username': user, 'password': password}, stream)
+    stream.write('\n')
+PY
+```
+
+Alternativně lze předat `MEDIAKIOSK_TVH_USERNAME` a `MEDIAKIOSK_TVH_PASSWORD`
+v soukromém prostředí instance; neukládej je do veřejného manifestu, shellové
+historie či diagnostického exportu. Soubor má před prostředím přednost.
+Basic i Digest řeší Qt Network. Přehrávač nedostává hesla ani backend URL:
+jediný dočasný loopback stream chráněný náhodnou cestou přeposílá původní
+bajty a má omezené buffery. Žádné streamy se neukládají na disk. Nejde o timeshift; krátký vyrovnávací buffer
+libmpv je omezen na 8 MiB a síťová přenosová vrstva má buffery po 512 KiB.
+
+### Ovládání, obraz a zvuk
+
+Tlačítko **↻** obnoví stanice a EPG, **▶** spustí vybranou stanici a **■**
+uvolní stream. Klepnutí na stanici ji také naladí. UUID je stabilní identita;
+přenačtení či změna pořadí seznamu nepřepíná kanál podle indexu. Šipky,
+OK a Zpět používají dosavadní fokus/navigaci. F1 přepíná spuštění/zastavení
+živého streamu, F2 jej zastaví; bez timeshiftu se pauza nepředstírá.
+Na DSI zůstává seznam a EPG při ručním přesunu přes **TV →**. Na HDMI
+zůstává obraz ve stávajícím vedlejším okně a průhledné nabídky kanálů/pořadu.
+Odpojení HDMI používá dosavadní návrat na místní displej.
+
+WebEngine není použit k přehrávání původního DVB MPEG-TS. Izolovaný
+`MpvVideo` vykresluje přes veřejné libmpv OpenGL render API do `QOpenGLWidget`
+v existující `LiveTvPage`; nevzniká ffplay ani další samostatné okno přehrávače.
+Poměr stran řeší libmpv a velikost widgetu dosavadní layout. Libmpv/FFmpeg
+přebírá MPEG-TS, HEVC, AAC-LATM, A/V synchronizaci, změny formátu a čekání
+na dekódovatelný začátek GOP. Dostupnost kodeků závisí na balíčku cílového OS.
+
+Adaptér v `routing.py` přebírá existující vybraný Pulse sink (včetně volby
+podle ALSA karty při startu webového zvuku), jinak nastavené ALSA PCM/kartu.
+Nevytváří ALSA konfiguraci ani druhý regulátor: softwarová hlasitost přehrávače
+zůstává 100 %, master/mute nadále ovládá dosavadní `AudioManager`.
+Ověřený `plughw:CARD=DAC,DEV=0` lze zadat v **Zvuk → ALSA PCM výstup**;
+není zakódován jako TV výstup. Změna audio směrování vyžaduje stejně jako
+u webových médií restart kiosku.
+
+Před streamem se zastaví dosavadní webové přehrávače a nový společný
+asynchronní handoff pošle MPD `stop`, který na rozdíl od pauzy umožní
+uvolnit ALSA. MPD host/port lze nastavit; případné heslo předávej pouze
+v soukromém `MEDIAKIOSK_MPD_PASSWORD`. Odmítnutí příkazu či timeout TV
+nespustí. Chybějící služba (odmítnuté TCP spojení) dovolí TV i bez MPD.
+Zastavení, opuštění TV nebo ukončení kiosku zavře HTTP stream a zastaví
+přehrávač; hudba se sama neobnovuje. Poté ji spusť obvyklým ovládáním moOde.
+
+Při výpadku se zobrazí stav a zakryje starý obraz. Sleduje se postup
+přehrávání i skutečně vykreslené nové snímky; audio-only služby video nevyžadují.
+Časový limit nehybnosti je nejméně 15 s (nebo dvojnásobek timeoutu backendu).
+Obnova streamu má omezený počet pokusů s odstupem 1 a 2 s. Po jejich
+vyčerpání znovu stiskni **▶**. API metadata se obnovují každou minutu pouze
+při aktivním TV režimu; dočasně vypnutý backend neblokuje ostatní aplikace.
+
+Dotyk z předchozího úkolu zůstává v dosavadní startovací větvi: identita
+libinput kalibrace a následné mapování ili_v3 na DSI po rozložení obrazovek.
+TV logika neprovádí `xrandr` ani `xinput`.
+
+### Diagnostika a akceptace
+
+Bez zadávání hesla do argumentu příkazu:
+
+```sh
+TVH=http://127.0.0.1:9981
+read -rp 'Tvheadend uživatel: ' TVH_USER
+curl -fsS --anyauth -u "$TVH_USER" "$TVH/api/channel/list" | jq .
+read -rp 'UUID stanice: ' CH
+curl -fsS --anyauth -u "$TVH_USER" --get \
+  --data-urlencode "channel=$CH" "$TVH/api/epg/events/grid" | jq .
+systemctl status tvheadend.service --no-pager
+journalctl -u tvheadend.service -b --no-pager -n 50
+```
+
+Nesdílej soukromý JSON ani proměnné prostředí; před sdílením logů backendu
+zkontroluj jejich obsah. MediaKiosk vrací obecné stavy HTTP bez serverového
+textu, přihlašovacích údajů nebo URL. Obvyklý log kiosku je `session.log`
+v jeho existujícím stavovém adresáři.
+
+Automatizované testy:
+
+```sh
+QT_QPA_PLATFORM=offscreen python3 -m unittest tests.test_tvheadend tests.test_tv_installation
+# Volitelný test vyžaduje ffmpeg s libx265, Xvfb a TV klientské závislosti:
+python3 -m tests.tv_playback_smoke --output /tmp/mediakiosk-tv-smoke
+```
+
+HTTP testy vyžadují povolené loopback sockety, jinak jsou označeny jako
+vynechané. Nativní test generuje obraz a tichou AAC-LATM stopu, simuluje
+Tvheadend a používá výstup `null`. Výsledkem jsou snímky a JSON protokol;
+nejde o test fyzického DAC, televizoru nebo příjmu signálu.
+
+Na cílovém Pi zaškrtni až po skutečném ověření:
+
+- [ ] Stávající web/moOde režimy, hlasitost a mute fungují po aktualizaci.
+- [ ] Obnova skutečných stanic a EPG; aktuální/následující pořad v místním čase,
+  prázdné EPG a kanál bez metadat nepřeruší přehrávání.
+- [ ] Dotyk, ovladač, opakovaný výběr stejné stanice a rychlé přepínání podle UUID.
+- [ ] HEVC a AAC-LATM hrají se správnou synchronizací a poměrem stran na HDMI,
+  hlavní DSI zůstává interaktivní. Zátěž při 1080p50 a souběžném kiosku je přijatelná.
+- [ ] DAC+ / vybraný HDMI zvuk, master/mute a MPD → TV → ručně spuštěné MPD
+  bez konfliktu zařízení. Samostatně ověř také DVB rádio → TV.
+- [ ] Odpojení/připojení HDMI, restart Tvheadendu, chybná autentizace, neexistující
+  profil/stanice, výpadek antény a návrat signálu mají čitelný stav a řízenou obnovu.
+- [ ] Stop i opuštění TV uvolní subskripci/tuner pro další ladění.
+- [ ] Opakovaná instalace a restart zachovají stanice, DAC/DSI overlaye,
+  rozložení oken a správné omezení dotyku na DSI.
+
+Podklady k rozhraním: [Tvheadend channel API](https://docs.tvheadend.org/documentation/development/json-api/api-description/channel),
+[EPG API](https://docs.tvheadend.org/documentation/development/json-api/api-description/epg),
+[libmpv render API](https://github.com/mpv-player/mpv/blob/master/include/mpv/render.h)
+a [mpv audio-device](https://mpv.io/manual/stable/#audio).
+
+Ověření implementace 29. 12. 2026: úplná sada `unittest discover -s tests
+-p 'test_*.py'` skončila **213 testů, OK, 1 vynechaný** (volitelná interoperabilita
+s externím AppStewardem). Loopback HTTP/MPD testy byly skutečně spuštěny.
+Nativní smoke test prošel s libmpv 0.41.0 / Qt 6.10.2 v dočasném Xvfb:
+generovaný HEVC 320 × 180 / 25 fps + tichá AAC-LATM stopa, Digest HTTP relay,
+přesun obrazu mezi dvěma Qt okny, audio-only rádio, návrat k videu a uvolnění
+streamu; nulový audio výstup, žádné chyby. Tento výsledek neověřuje výkon
+1080p50, fyzické HDMI/DSI, DAC+, TV HAT ani skutečný Tvheadend/MPD na Pi.

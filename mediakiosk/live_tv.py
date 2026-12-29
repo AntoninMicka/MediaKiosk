@@ -1,4 +1,4 @@
-"""Live TV surfaces and shared channel selection, ready for a playback backend."""
+"""Live TV surfaces, shared channel selection and optional Tvheadend source."""
 from datetime import datetime
 import time
 from PySide6.QtCore import Qt, QObject, Signal, QEvent, QRectF, QTimer
@@ -9,11 +9,16 @@ from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QL
 class ChannelSelection(QObject):
     changed = Signal()
     channelRequested = Signal(str)
+    reloadRequested = Signal()
+    stopRequested = Signal()
+    playRequested = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.channels = []
         self.index = -1
+        self.status = "TV zdroj není připojený"
+        self.state = "stopped"
 
     def set_channels(self, channels, current_id=None):
         """Accept backend channel dictionaries with unique id and name fields."""
@@ -24,9 +29,10 @@ class ChannelSelection(QObject):
         self.changed.emit()
 
     def select(self, index):
-        if 0 <= index < len(self.channels) and index != self.index:
-            self.index = index
-            self.changed.emit()
+        if 0 <= index < len(self.channels):
+            if index != self.index:
+                self.index = index
+                self.changed.emit()
             self.channelRequested.emit(self.channels[index]['id'])
 
 
@@ -219,6 +225,11 @@ class LiveTvControls(QWidget):
         now = QPushButton('Teď')
         now.clicked.connect(self.reset_time)
         bottom.addWidget(now)
+        for title, signal in [('↻', 'reloadRequested'), ('▶', 'playRequested'), ('■', 'stopRequested')]:
+            button = QPushButton(title)
+            button.setAccessibleName({'↻':'Obnovit stanice a EPG', '▶':'Přehrát stanici', '■':'Zastavit TV'}[title])
+            button.clicked.connect(lambda checked=False, signal=signal: getattr(self.model, signal).emit())
+            bottom.addWidget(button)
         self.red_button = QPushButton('🔴 Červené tlačítko')
         self.red_button.setEnabled(False)
         self.red_button.setToolTip('HbbTV zatím není připojené; vyžaduje samostatnou podporu.')
@@ -243,6 +254,10 @@ class LiveTvControls(QWidget):
         self.rows_layout.setSpacing(4)
         root.addWidget(channel_pane, 1, 1)
         self.rows = []
+        self.status = QLabel()
+        self.status.setTextFormat(Qt.TextFormat.PlainText)
+        self.status.setWordWrap(True)
+        root.addWidget(self.status, 3, 0, 1, 2)
         self.model = None
         self.set_model(model or ChannelSelection(self))
 
@@ -304,7 +319,8 @@ class LiveTvControls(QWidget):
         self.refresh()
 
     def refresh(self):
-        count = max(5, (self.height() - 136) // 44)
+        self.status.setText(self.model.status)
+        count = max(5, (self.height() - 160) // 44)
         if count % 2 == 0:
             count -= 1
         while len(self.rows) > count:
@@ -327,11 +343,15 @@ class LiveTvControls(QWidget):
             index = self.model.index + offset - middle
             valid = 0 <= index < len(self.model.channels)
             button.setProperty('channelIndex', index)
-            button.setText(self.model.channels[index]['name'] if valid else
+            channel = self.model.channels[index] if valid else {}
+            number = channel.get('number', 0)
+            label = (f'{number:g} · ' if isinstance(number, (int,float)) and number else '') + channel.get('name', '')
+            if valid and channel.get('now') and channel['now'] != '—': label += '\n'+str(channel['now'])
+            button.setText(label if valid else
                            'Žádné kanály' if offset == middle and not self.model.channels else '—')
             button.setEnabled(valid)
             button.setChecked(valid and offset == middle)
-            button.setToolTip(button.text() if valid else '')
+            button.setToolTip((button.text()+'\n'+str(channel.get('now', '—'))) if valid else '')
         self.actions['previous'].setEnabled(self.model.index > 0)
         self.actions['next'].setEnabled(0 <= self.model.index < len(self.model.channels) - 1)
         self.refresh_event_detail()
@@ -465,6 +485,62 @@ class LiveTvPage(QWidget):
         self.controls.backgroundTapped.connect(self.toggle_controls)
         self.controls.back_button.setVisible(True)
         self.controls.back_button.clicked.connect(lambda: self.show_controls(False))
+
+    def connect_backend(self, config, audio, prepare=None, player_factory=None):
+        """Called only for the configured TV app; frontend demos need no backend."""
+        self.service = None
+        self.status_overlay = QLabel(self)
+        self.status_overlay.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.status_overlay.setTextFormat(Qt.TextFormat.PlainText)
+        self.status_overlay.setWordWrap(True)
+        self.status_overlay.setStyleSheet('background:rgba(16,18,22,220);font-size:24px;')
+        self.status_overlay.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.layout().addWidget(self.status_overlay, 0, 0)
+        try:
+            if player_factory is None:
+                from .tv_player import MpvVideo
+                player_factory = MpvVideo
+            from .tv_service import TvService
+            player = player_factory(audio, self)
+            self.layout().removeWidget(self.video)
+            self.video.deleteLater()
+            self.video = player
+            self.layout().addWidget(player, 0, 0)
+            player.installEventFilter(self)
+            self.service = TvService(self, config, player, prepare)
+            self.status_overlay.raise_()
+        except (ImportError, RuntimeError, OSError, ValueError):
+            self.selection.status = 'Živá TV není připravená. Ověř --with-tv, nastavení backendu a soukromé přihlašovací údaje.'
+            self.selection.changed.emit()
+            self.show_status(self.selection.status, True)
+
+    def show_status(self, text, visible=True):
+        if hasattr(self, 'status_overlay'):
+            self.status_overlay.setText(text)
+            background = 'rgba(16,18,22,220)' if self.selection.state == 'loading' else '#101216'
+            self.status_overlay.setStyleSheet('background:'+background+';font-size:24px;')
+            self.status_overlay.setVisible(visible)
+            if visible:
+                self.status_overlay.raise_()
+                for overlay in (self.controls, self.programme_info, self.channel_overlay):
+                    overlay.raise_()
+
+    def activate(self):
+        if getattr(self, 'service', None): self.service.activate()
+
+    def deactivate(self):
+        if getattr(self, 'service', None): self.service.deactivate()
+
+    def media_command(self, code):
+        if code == 166:
+            self.selection.stopRequested.emit()
+        elif code == 164:
+            (self.selection.stopRequested if self.selection.state in ('playing','loading') else self.selection.playRequested).emit()
+        elif code in (163,165):
+            self.selection.select(self.selection.index + (1 if code == 163 else -1))
+
+    def shutdown(self):
+        if getattr(self, 'service', None): self.service.shutdown()
 
     def eventFilter(self, watched, event):
         if watched is self.video and event.type() == QEvent.Type.MouseButtonRelease and event.button() == Qt.MouseButton.LeftButton:

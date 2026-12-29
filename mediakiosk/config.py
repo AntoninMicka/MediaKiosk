@@ -41,6 +41,10 @@ def validate(cfg):
     live_tv = cfg.get('liveTV', {})
     if not isinstance(live_tv, dict) or type(live_tv.get('enabled', False)) is not bool:
         raise ValueError('Neplatné nastavení živé TV.')
+    from .tvh_config import settings as tvh_settings
+    tvh = live_tv.get('tvheadend', {})
+    if not isinstance(tvh, dict): raise ValueError('Neplatné nastavení Tvheadendu.')
+    tvh_settings(tvh)
     from .remote_profile import validate_profile
     validate_profile(cfg.get('remoteInput', {}))
     ids = set()

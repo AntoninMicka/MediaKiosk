@@ -354,7 +354,7 @@ Místní `deploy/appsteward.json` s hosty a cestami je ignorovaný Gitem;
 AppSteward jej při uložení prvního cíle vytvoří ze šablony. Distribuční
 balíčky obsahují šablonu.
 
-### Živá TV (příprava rozhraní)
+### Živá TV / DVB-T2 (Tvheadend)
 
 V **Nastavení → Živá TV → Zobrazovat záložku Živá TV** lze zapnout
 samostatnou položku ve spodní liště. Ve výchozím stavu je vypnutá; platí to
@@ -376,8 +376,13 @@ a další kanál. Na koncích seznamu zůstávají volné pozice, aby výběr z�
 uprostřed. Hlasitost ovládá stávající master kiosku. Po přesunu
 pomocí **TV →** zůstane na malém displeji stejné rozvržení trvale zobrazené;
 na velké obrazovce je pouze plocha obrazu. **← Zpět** obsah vrátí.
-Jde zatím o frontend: Tvheadend, ladění, EPG ani přehrávač nejsou připojené.
-Ovládání stanic a přehrávání proto zůstává zakázané a seznam stanic je prázdný.
+Stanice a EPG se načítají z již naladěného Tvheadendu; vložený libmpv
+přehrává nativní MPEG-TS/HEVC/AAC-LATM bez samostatného okna. Připojení,
+profil a soukromý soubor s přihlášením nastavíš ve stejné kartě nastavení.
+Tlačítka **↻ / ▶ / ■** obnoví seznam, spustí a zastaví stream. TV používá
+stávající zvuk, master/mute a výstupní okna. Klientské závislosti doplní
+`--with-tv`; Tvheadend a TV HAT se instalují/aktivují jen výslovnými přepínači.
+[Instalace, bezpečná konfigurace a akceptace na Pi](OPERATIONS.md#dvb-t2-přes-tvheadend).
 
 Interaktivní demo s ukázkovými kanály (bez tuneru a bez změn konfigurace):
 `/usr/bin/python3 demo_live_tv.py`. Tlačítko **TV →** simuluje přechod na
@@ -420,8 +425,8 @@ profil, režim, obecný klávesnicový stav a poslední sémantickou akci;
 běžné stisky ani text se nelogují.
 
 Přehrávání webového média používá existující ovládání HTML přehrávače, nyní
-i na místním displeji. Živá TV zatím nemá připojený zdroj přehrávání a tyto
-příkazy u ní nic neprovádějí. Samostatná externí aplikace ve vlastním okně
+i na místním displeji. U Živé TV F1 spouští/zastavuje stream a F2 jej zastaví;
+pozastavení bez timeshiftu se nenabízí. Samostatná externí aplikace ve vlastním okně
 nedodává klávesové události Qt MediaKiosku; její vyhrazené ovládání by
 vyžadovalo další samostatně dohodnutý krok. Evdev backend není součástí MVP.
 

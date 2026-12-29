@@ -35,7 +35,22 @@ class SettingsDialog(QDialog):
         self.live_tv_enabled=QCheckBox('Zobrazovat záložku Živá TV')
         self.live_tv_enabled.setChecked(cfg.get('liveTV',{}).get('enabled',False))
         tv_layout.addWidget(self.live_tv_enabled)
-        info=QLabel('Živá TV má vlastní ovládání stanic při přesunu obrazu na TV. Připojení Tvheadendu a přehrávání zatím nejsou dostupné.')
+        from .tvh_config import settings as tvh_settings
+        tvh = tvh_settings(cfg.get('liveTV',{}).get('tvheadend',{}))
+        tv_form = QFormLayout(); tv_layout.addLayout(tv_form)
+        self.tvh_url = QLineEdit(tvh['url'])
+        self.tvh_profile = QLineEdit(tvh['profile'])
+        self.tvh_credentials = QLineEdit(tvh['credentialsFile'])
+        self.tvh_credentials.setPlaceholderText('Soukromý JSON username/password, práva 600')
+        self.tvh_timeout = QSpinBox(); self.tvh_timeout.setRange(2,60); self.tvh_timeout.setValue(tvh['timeout'])
+        self.tvh_retries = QSpinBox(); self.tvh_retries.setRange(0,3); self.tvh_retries.setValue(tvh['retries'])
+        self.tvh_mpd_host = QLineEdit(tvh['mpdHost'])
+        self.tvh_mpd_port = QSpinBox(); self.tvh_mpd_port.setRange(1,65535); self.tvh_mpd_port.setValue(tvh['mpdPort'])
+        for label, field in [('Tvheadend HTTP(S)',self.tvh_url),('Streamovací profil',self.tvh_profile),
+                             ('Soubor s přihlášením',self.tvh_credentials),('Timeout (s)',self.tvh_timeout),
+                             ('Počet opakování',self.tvh_retries),('MPD server',self.tvh_mpd_host),('MPD port',self.tvh_mpd_port)]:
+            tv_form.addRow(label,field)
+        info=QLabel('Stanice a EPG z Tvheadendu, živý MPEG-TS přes libmpv. Pro vzdálený backend použij HTTPS. Zvuk používá společné nastavení na kartě Zvuk. MPD se před TV zastaví; hudba se sama neobnovuje. Závislosti: instalátor --with-tv.')
         info.setWordWrap(True); tv_layout.addWidget(info); tv_layout.addStretch()
         audio=QWidget(); tabs.addTab(audio,'Zvuk'); f=QFormLayout(audio)
         self.card=QLineEdit(cfg['audio']['card']); self.card.setPlaceholderText('Výchozí karta ALSA')
@@ -154,7 +169,11 @@ class SettingsDialog(QDialog):
         self.cec.stop(); super().done(result)
     def accept(self):
         self.commit(); self.cfg['audio']={'card':self.card.text().strip(),'control':self.control.text().strip(),'maxVolume':self.limit.value(),'pulseSink':self.sink.text().strip(),'playbackDevice':self.pcm.text().strip()}
-        self.cfg['liveTV']={'enabled':self.live_tv_enabled.isChecked()}
+        tvh = dict(self.cfg.get('liveTV',{}).get('tvheadend',{}))
+        tvh.update(url=self.tvh_url.text().strip(), profile=self.tvh_profile.text().strip(),
+                   credentialsFile=self.tvh_credentials.text().strip(), timeout=self.tvh_timeout.value(),
+                   retries=self.tvh_retries.value(), mpdHost=self.tvh_mpd_host.text().strip(), mpdPort=self.tvh_mpd_port.value())
+        self.cfg.setdefault('liveTV',{}).update(enabled=self.live_tv_enabled.isChecked(), tvheadend=tvh)
         self.cfg['drm']={'widevinePath':self.widevine.text().strip()}
         self.cfg['display']={'local':self.local.currentData(),'external':self.tv.currentData()}
         self.cfg['hardware']={'device':self.encoder_device.text().strip(),'step':self.encoder_step.value(),'relativeCode':self.encoder_axis.value(),'muteCode':self.encoder_mute.value(),'invert':self.encoder_invert.isChecked()}
