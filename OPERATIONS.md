@@ -1399,17 +1399,76 @@ Fyzická akceptace na Pi dosud neprovedena:
 
 ### Příjem tlačítek TV přes HDMI-CEC
 
-CEC je obousměrné a TV může předat tlačítka svého ovladače připojenému Pi;
-[libCEC tuto funkci podporuje](https://libcec.com/). TV musí mít povolené CEC
-(EasyLink, Viera Link apod.) a posílat klávesy zdroji kiosku. Dostupná tlačítka
-závisejí na TV; hlasitost a Power mohou zůstat vyhrazené televizoru.
-Dosavadní `CecController` příkazy odesílá a čte power status, nemá přijímač
-kláves připojený k navigaci. Příjem tedy touto změnou není implementován.
-Pro ověření lze na Pi použít `cec-ctl --device=/dev/cecN --monitor` na adaptéru
-již připraveném jako Playback pro TV; nahraď N správným adaptérem z Nastavení
-→ TV / CEC. Monitor sám nepřepíná zdroj ani neposílá Power. Stisky ovladače
-mohou ukázat `User Control Pressed/Released`; případné další mapování má
-používat stejnou navigaci a mediální akce jako DOBE a respektovat editaci textu.
+Příjem je volitelný: v **Nastavení → TV / CEC** vyber adaptér připojený k TV,
+zaškrtni **Ovládat kiosek ovladačem TV přes CEC** a ulož. Konfigurační pole
+je `cec.receiveKeys`, výchozí `false`. TV musí mít povolené CEC (Viera Link,
+EasyLink apod.) a vybraný HDMI vstup Pi / přehrávač MediaKiosk v nabídce CEC.
+Uložení příjmu připraví adaptér jako Playback s názvem MediaKiosk, ale nepošle
+zapnutí TV, Active Source ani změnu vstupu. Registrace se použije znovu po
+startu kiosku; ruční příprava před každým rebootem není nutná.
+
+| Tlačítko předané TV | Akce kiosku |
+| --- | --- |
+| Šipky, OK/Select | Stejná kontextová navigace jako DOBE; OK aktivuje zaměřené tlačítko |
+| Back | Zpět; v dialogu nativní Escape |
+| Root Menu | Zaměřit lištu aplikací jako DOBE Home; v editoru nativní Home |
+| Contents Menu | Kontextová nabídka |
+| Play, Pause, Pause/Play Function | Společný přepínač Play/Pause jako DOBE (živá TV používá stop/start) |
+| Stop / Stop Function | Zastavit přehrávání |
+| Channel +/− | Další/předchozí stanice pouze v Živé TV |
+| Volume +/−, Mute | Sdílený MASTER kiosku, pokud TV tyto klávesy vůbec předá |
+
+Přijímač bere pouze přímé zprávy **od TV (logická adresa 0) pro adresu tohoto
+adaptéru**. Broadcast Standby ani Power nevypínají Pi a nenahrazují fyzické PWR.
+Nepodporované klávesy se neprovádějí; jejich kód se loguje jednou za konfiguraci,
+číselné klávesy se nelogují jednotlivě. Vendor-specific protokoly ani zadávání
+čísel stanice nejsou implementovány. TV si může Power/hlasitost/nabídku ponechat
+pro vlastní ovládání; ne všechna tlačítka ovladače musí přes CEC posílat.
+
+Podporované cíle jsou aktivní Qt okna kiosku, webové widgety a jeho vlastní
+podřízené dialogy. Editorům a dialogům zůstávají nativní klávesy, ostatní globální
+akce v nich nejsou spouštěny. CEC funguje nezávisle na zapnutí a přemapování DOBE.
+Cizímu oknu nebo samostatné externí aplikaci se syntetické klávesy neposílají;
+CEC nepřebírá focus jiné aplikace. Příkazy se předávají do Qt, nikoli do systému
+přes uinput; samy proto neresetují Xorg idle a při ovládání TV neprobouzejí DSI.
+
+Implementace používá neblokující Linux `CEC_RECEIVE` a běžný režim follower,
+nikoli privilegovaný monitor. GUI nepotřebuje root ani nové capabilities,
+ale účet musí mít přístup ke zvolenému `/dev/cecN` stejně jako při odesílání.
+Aby se šipka/OK nevykonaly dvakrát, příprava přidává `--no-rc-passthrough`.
+Tuto volbu respektují i ruční akce Připravit/Zapnout v kiosku při zapnutém příjmu.
+Registrace Playback a vypnutý kernel RC passthrough zůstávají nastavené na adaptéru
+po ukončení/odškrtnutí příjmu; zavře se pouze jeho descriptor. K návratu k běžné
+kernelové klávesnici odškrtni příjem, ulož a použij Připravit. Po tomto návratu
+může TV opět fungovat jako běžná klávesnice přes Xorg/DOBE profil.
+
+Odpojení nebo chybějící adaptér nezastaví kiosek; spojení se obnovuje po 5 s.
+Duplicitní stisky jsou omezené, opakuje se jen navigace/kanály/hlasitost;
+chybějící release má časový limit. Ztracené zprávy, změny adres, přepnutí adaptéru
+a staré zprávy po zablokování GUI ruší rozpracovaný stisk. Změna nastavení uvnitř
+otevřeného dialogu nepřehraje zbytek fronty původního adaptéru. Menu Request z TV
+obdrží neblokující Menu Status odpověď, bez změny zdroje nebo napájení.
+
+Stav je v Nastavení → TV / CEC a v session.log:
+
+```bash
+rg 'CEC příjem|CEC tlačítko|CEC: nepodporované' \
+  ~/.local/share/appsteward/mediakiosk/state/mediakiosk/session.log
+```
+
+Pokud je příjem připravený, ale TV nic neovládá, ověř vybraný adaptér a nastavení
+TV; jiný program jako Kodi/cec-follower s výhradním přístupem může zprávy přebírat.
+Pro samostatnou diagnostiku lze použít
+`sudo cec-ctl --device=/dev/cecN --monitor` (N nahraď adaptérem TV).
+Monitor nemění vstup ani napájení; na rozdíl od našeho followeru vyžaduje vyšší
+oprávnění. Sleduj `User Control Pressed/Released` při šipkách a OK.
+
+Podklady: [Linux CEC režimy a zpracování zpráv](https://docs.kernel.org/userspace-api/media/cec/cec-ioc-g-mode.html)
+a [cec-ctl / RC passthrough](https://www.mankier.com/1/cec-ctl).
+
+Fyzická akceptace na konkrétní TV je zatím otevřená: šipky a OK v místním/TV
+okně, jedno provedení na stisk, držení šipek, kanály a hlasitost, editace textu,
+dialog Nastavení, opětovné připojení HDMI a příjem po restartu kiosku/Pi.
 
 Místní ověření uspávání/PWR: **256 testů, OK, 1 vynechaný**. Zahrnuje
 časování krátkého/dlouhého stisku, SYN_DROPPED, uspání/probuzení a obnovu
@@ -1419,3 +1478,13 @@ zachování konfigurace. V dočasném Xvfb skutečný XScreenSaver idle při
 opakovaném vynucení ochrany TV pokračoval z 1202 na 1405 ms. Test neměl
 fyzický podsvit, PWR ani CEC adaptér; tyto části vyžadují uvedenou akceptaci
 na Pi. Na cíli nebyly z této vývojové relace provedeny žádné změny.
+
+Místní ověření CEC příjmu: **271 testů, OK, 1 vynechaný**. Samostatných
+14 CEC testů prošlo také na Xorg/Xvfb. Ověřen je skutečný Qt socket notifier
+nad testovací rourou, simulované ioctl/fronty, filtrace adres a TX echo,
+stáří zpráv, opakování a ztracené release, ztracené zprávy, Menu Status,
+odpojení/přepnutí adaptéru, 25 konfigurací bez růstu deskriptorů, editory,
+modální dialog otevřený během stisku OK a zachování DOBE profilu. ABI velikosti
+a čísla ioctl se porovnala s programem přeloženým proti místním linuxovým
+hlavičkám. Skutečné CEC ioctl na fyzickém adaptéru, TV a její předávaná tlačítka
+tím ověřeny nejsou; na Pi nebyly provedeny vzdálené změny.

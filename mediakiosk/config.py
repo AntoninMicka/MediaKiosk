@@ -104,6 +104,8 @@ def validate(cfg):
         raise ValueError('CEC adaptér musí být /dev/cecN nebo prázdný.')
     if type(cec.get('monitorPower',False)) is not bool or (cec.get('monitorPower') and not cec.get('device')):
         raise ValueError('Pro hlídání standby vyber CEC adaptér patřící TV.')
+    if type(cec.get('receiveKeys',False)) is not bool or (cec.get('receiveKeys') and not cec.get('device')):
+        raise ValueError('Pro příjem CEC tlačítek vyber adaptér TV.')
     h=cfg.get('hardware',{})
     if not isinstance(h,dict):raise ValueError('Neplatné nastavení enkodéru.')
     device=h.get('device','')

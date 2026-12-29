@@ -1,6 +1,6 @@
 """Foreground Qt keyboard profile; never reads or grabs Linux input devices."""
 from PySide6.QtCore import QObject, QEvent, Qt, QTimer
-from PySide6.QtGui import QContextMenuEvent
+from PySide6.QtGui import QContextMenuEvent, QKeyEvent
 from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
 from .remote_profile import DEFAULT_BINDINGS, NATIVE, validate_profile
@@ -13,6 +13,8 @@ class RemoteInputRouter(QObject):
         self.dispatch = dispatch
         self.native_dispatch = native_dispatch
         self.held = set()
+        self.injected_events = {}
+        self.cec_held = set()
         self.last_action = None
         self.configure(config or {})
         # Keep Python filters off internal Qt Quick objects. A process-wide
@@ -26,7 +28,7 @@ class RemoteInputRouter(QObject):
 
     def application_state_changed(self, state):
         if state != Qt.ApplicationState.ApplicationActive:
-            self.held.clear()
+            self.held.clear();self.cec_held.clear()
 
     def attach_widgets(self):
         for root in (self.owner, getattr(self.owner, 'tv', None)):
@@ -37,7 +39,7 @@ class RemoteInputRouter(QObject):
 
     def stop(self):
         self.enabled = False
-        self.held.clear()
+        self.held.clear();self.cec_held.clear()
         self.attach_timer.stop()
         for root in (self.owner, getattr(self.owner, 'tv', None)):
             if root is not None:
@@ -54,6 +56,43 @@ class RemoteInputRouter(QObject):
         self.bindings = {int(getattr(Qt.Key, 'Key_' + key)): action for key, action in bindings.items()}
         self.held.clear()
 
+    def inject(self, action, repeat=False):
+        """CEC uses the same context checks, including native editor/dialog keys.
+
+        Injection is limited to this application's foreground widgets. Each CEC
+        event is a complete press/release pair; a lost release cannot stick a key.
+        """
+        keys={'up':'Up','down':'Down','left':'Left','right':'Right','activate':'Return',
+              'home':'Home','back':'Escape','context_menu':'Menu','play_pause':'F1','stop':'F2',
+              'channel_up':'ChannelUp','channel_down':'ChannelDown','volume_up':'VolumeUp',
+              'volume_down':'VolumeDown','mute':'VolumeMute'}
+        if action not in keys:return False
+        active=QApplication.activePopupWidget() or QApplication.activeModalWidget() or QApplication.activeWindow()
+        if active is None:return False
+        roots=(self.owner,getattr(self.owner,'tv',None))
+        def owned(widget):
+            while widget is not None:
+                if any(widget is root for root in roots):return True
+                widget=widget.parentWidget()
+            return False
+        if not owned(active):return False
+        target=QApplication.focusWidget() or active
+        # A foreign widget cannot receive a synthetic event through stale focus.
+        if not owned(target):return False
+        key=int(getattr(Qt.Key,'Key_'+keys[action]))
+        from shiboken6 import isValid
+        # Associate overrides with each event, not global state: clicking Settings
+        # can enter a nested dialog event loop while this press is still on stack.
+        try:
+            for kind in (QEvent.Type.KeyPress,QEvent.Type.KeyRelease):
+                if not isValid(target):break
+                event=QKeyEvent(kind,key,Qt.KeyboardModifier.NoModifier)
+                self.injected_events[id(event)]=action
+                try:QApplication.sendEvent(target,event)
+                finally:self.injected_events.pop(id(event),None)
+        finally:self.cec_held.discard(key)
+        return True
+
     def diagnostics(self):
         return {'profile': 'dobe-tp4-018', 'mode': 'A',
                 'status': 'generic keyboard' if self.enabled else 'disabled',
@@ -66,7 +105,8 @@ class RemoteInputRouter(QObject):
             self.attach_timer.start(0)
         if kind in (QEvent.Type.ApplicationDeactivate, QEvent.Type.WindowDeactivate):
             self.held.clear()
-        if not self.enabled or kind not in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease):
+        injected=self.injected_events.get(id(event))
+        if (not self.enabled and injected is None) or kind not in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease):
             return False
         if not isinstance(watched, QWidget):
             return False
@@ -76,11 +116,12 @@ class RemoteInputRouter(QObject):
         if not window.isActiveWindow():
             return False
         key = event.key()
-        action = self.bindings.get(key)
+        action = injected or self.bindings.get(key)
+        held = self.cec_held if injected else self.held
         if kind == QEvent.Type.KeyRelease:
-            consumed = key in self.held
+            consumed = key in held
             if not event.isAutoRepeat():
-                self.held.discard(key)
+                held.discard(key)
             return consumed and action not in NATIVE
         if event.modifiers() & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier | Qt.KeyboardModifier.MetaModifier | Qt.KeyboardModifier.ShiftModifier):
             return False
@@ -91,16 +132,16 @@ class RemoteInputRouter(QObject):
             return False
         # Native navigation keeps the widget's normal Qt semantics.
         if action == 'activate':
-            if event.isAutoRepeat() or key in self.held:return True
-            self.held.add(key)
+            if event.isAutoRepeat() or key in held:return True
+            held.add(key)
             return bool(self.native_dispatch and self.native_dispatch(action))
         if action in NATIVE and self.native_dispatch and self.native_dispatch(action):
             return True
         if not action or action in NATIVE:
             return False
-        if key in self.held or event.isAutoRepeat():
+        if key in held or event.isAutoRepeat():
             return True
-        self.held.add(key)
+        held.add(key)
         self.last_action = action
         self.dispatch(action)
         return True

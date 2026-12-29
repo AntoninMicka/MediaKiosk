@@ -63,6 +63,15 @@ class TvCredentialsSettingsTests(unittest.TestCase):
         self.assertEqual(dialog.cfg['display'],{'local':'DSI-1-2','external':'HDMI-1','layout':'pi-touch-display-2',
             'power':{'backlight':'','idleSeconds':300,'powerButton':False}})
 
+    def test_cec_receiver_is_opt_in_and_saved_with_selected_adapter(self):
+        cfg=load('/nonexistent/mediakiosk.json')
+        dialog=SettingsDialog(cfg);self.addCleanup(dialog.close)
+        self.assertFalse(dialog.cec_receive.isChecked())
+        dialog.cec_device.setCurrentText('/dev/cec2');dialog.cec_receive.setChecked(True)
+        self.assertTrue(dialog.cec.receive_keys)
+        dialog.accept()
+        self.assertEqual(dialog.cfg['cec'],{'device':'/dev/cec2','monitorPower':False,'receiveKeys':True})
+
     def test_empty_new_username_keeps_existing_credentials_and_dialog_open(self):
         with tempfile.TemporaryDirectory() as d:
             path=store_credentials('old','old-password',Path(d)/'tvh.json')

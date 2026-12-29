@@ -15,7 +15,7 @@ class TvRemoteDialog(QDialog):
     def __init__(self,config,parent=None):
         super().__init__(parent)
         self.setWindowTitle('Dálkový ovladač TV'); self.resize(820,560)
-        self.cec=CecController(self); self.pending_source=False
+        self.cec=CecController(self,receive_keys=config.get('receiveKeys',False)); self.pending_source=False
         outer=QVBoxLayout(self)
         scroll=QScrollArea(); scroll.setWidgetResizable(True); outer.addWidget(scroll)
         page=QWidget(); scroll.setWidget(page); root=QVBoxLayout(page)

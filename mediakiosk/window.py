@@ -11,6 +11,7 @@ from .settings import SettingsDialog
 from .config import save
 from .hardware import HardwareController
 from .cec import CecController
+from .cec_input import CecInput
 from .displays import drm_connectors, output_loss_reason, connector_name
 from .splash import SplashSurface
 from .touch import TouchMapper, TOUCH_DISPLAY_2_OUTPUT
@@ -93,7 +94,7 @@ class MainWindow(QMainWindow):
         self.buttons={}
         self.focus_timer=QTimer(self); self.focus_timer.setInterval(200)
         self.focus_timer.timeout.connect(self.check_input_focus); self.focus_timer.start()
-        self.cec=CecController(self); self.cec.power.connect(self.cec_power)
+        self.cec=CecController(self,receive_keys=cfg.get('cec',{}).get('receiveKeys',False)); self.cec.power.connect(self.cec_power)
         self.cec_timer=QTimer(self); self.cec_timer.setInterval(10000)
         self.cec_timer.timeout.connect(self.poll_tv_power); self.cec_timer.start()
         self.display_timer=QTimer(self); self.display_timer.setInterval(1000)
@@ -103,6 +104,8 @@ class MainWindow(QMainWindow):
         QApplication.instance().screenAdded.connect(self.screens_changed); QApplication.instance().screenRemoved.connect(self.screen_removed)
         self.setStyleSheet('''QMainWindow,QWidget{background:#181b20;color:#e5e9ef;font-size:15px;} QPushButton{background:#303742;border:1px solid #49515d;border-radius:5px;padding:6px;min-height:30px;} QPushButton:checked{background:#33577c;} QPushButton:disabled{color:#777;background:#24272c;} QLineEdit,QComboBox,QSpinBox,QListWidget{background:#222832;border:1px solid #49515d;padding:4px;} QSlider::groove:vertical{background:#353e49;width:10px;border-radius:5px;} QSlider::handle:vertical{background:#89b7e5;height:22px;margin:0 -7px;border-radius:7px;}''')
         self.remote_input=RemoteInputRouter(self,self.remote_action,cfg.get("remoteInput",{}),self.remote_navigation)
+        self.cec_input=CecInput(cfg.get("cec",{}),self)
+        self.cec_input.key.connect(self.remote_input.inject)
     def remote_navigation(self,action):
         focus=QApplication.focusWidget()
         if focus is None:return False
@@ -125,6 +128,11 @@ class MainWindow(QMainWindow):
     def remote_action(self,action):
         if action in ("play_pause","stop"):
             self.media_command(164 if action=="play_pause" else 166,local=True)
+        elif action in ('volume_up','volume_down'):
+            self.step_volume(5 if action=='volume_up' else -5)
+        elif action=='mute':self.audio.toggle_mute()
+        elif action in ('channel_up','channel_down'):
+            if isinstance(self.current,LiveTvPage):self.media_command(163 if action=='channel_up' else 165,local=True)
         elif action=="home":
             self.activateWindow()
             button=self.buttons.get(self.selected) or next(iter(self.buttons.values()),None)
@@ -485,6 +493,8 @@ class MainWindow(QMainWindow):
         routing_changed = any(self.cfg['audio'].get(k, '') != dlg.cfg['audio'].get(k, '') for k in ('card','pulseSink','playbackDevice'))
         self.remote_input.configure(dlg.cfg.get("remoteInput",{}))
         self.display_power.configure(dlg.cfg.get('display',{}).get('power',{}))
+        self.cec.receive_keys=dlg.cfg.get('cec',{}).get('receiveKeys',False)
+        self.cec_input.configure(dlg.cfg.get('cec',{}))
         self.cfg=dlg.cfg; self.audio.configure(self.cfg['audio']); self.hardware.configure(self.cfg.get('hardware',{})); self.apply_apps()
         if drm_changed:
             QMessageBox.information(self, 'DRM nastavení uloženo', 'Pro načtení Widevine restartuj MediaKiosk.')
@@ -494,6 +504,7 @@ class MainWindow(QMainWindow):
     def closeEvent(self,event):
         if self.shutting:event.accept(); return
         self.shutting=True
+        self.cec_input.stop()
         self.remote_input.stop()
         self.display_power.stop()
         self.presentation.stop()

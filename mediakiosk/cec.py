@@ -4,7 +4,7 @@ from pathlib import Path
 from PySide6.QtCore import QObject,QProcess,QTimer,Signal
 
 
-def cec_arguments(device, action, value=None):
+def cec_arguments(device, action, value=None, receive_keys=False):
     if not re.fullmatch(r'/dev/cec\d+',device):raise ValueError('Vyber /dev/cecN adaptér.')
     actions = {
         'inspect': [],
@@ -29,7 +29,9 @@ def cec_arguments(device, action, value=None):
         if value not in keys:raise ValueError('Neznámé tlačítko TV.')
         actions[action] = ['--to=0','--user-control-pressed',f'ui-cmd=0x{keys[value]:02x}','--user-control-released']
     if action not in actions:raise ValueError('Neznámý CEC příkaz.')
-    return ['--device='+device,*actions[action]]
+    args=actions[action]
+    if receive_keys and '--playback' in args:args=[*args,'--no-rc-passthrough']
+    return ['--device='+device,*args]
 
 
 def power_state(output):
@@ -46,8 +48,8 @@ class CecController(QObject):
     power = Signal(str)
     busy = Signal(bool)
     completed = Signal(str, str, bool)
-    def __init__(self,parent=None):
-        super().__init__(parent); self.running = False; self.timed_out = False; self.stopped = False
+    def __init__(self,parent=None,receive_keys=False):
+        super().__init__(parent); self.receive_keys=receive_keys; self.running = False; self.timed_out = False; self.stopped = False
         self.waking = False; self.wake_log = ''
         self.wake_timer = QTimer(self); self.wake_timer.setSingleShot(True); self.wake_timer.setInterval(4000)
         self.wake_timer.timeout.connect(self.check_wakeup)
@@ -59,7 +61,7 @@ class CecController(QObject):
     def adapters():return sorted(str(p) for p in Path('/dev').glob('cec[0-9]*') if re.fullmatch(r'cec\d+',p.name))
     def run(self,device,action,value=None):
         if self.running or self.stopped:return
-        try:arguments = cec_arguments(device,action,value)
+        try:arguments = cec_arguments(device,action,value,self.receive_keys)
         except ValueError as exc:self.result.emit(str(exc)); return
         self.device = device
         self.action = action

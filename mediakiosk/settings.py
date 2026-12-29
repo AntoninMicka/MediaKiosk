@@ -124,13 +124,20 @@ class SettingsDialog(QDialog):
         f.addWidget(self.cec_device)
         self.cec_monitor=QCheckBox('Hlídání standby: tento CEC adaptér patří vybranému TV výstupu')
         self.cec_monitor.setChecked(cfg.get('cec',{}).get('monitorPower',False)); f.addWidget(self.cec_monitor)
+        self.cec_receive=QCheckBox('Ovládat kiosek ovladačem TV přes CEC')
+        self.cec_receive.setChecked(cfg.get('cec',{}).get('receiveKeys',False));f.addWidget(self.cec_receive)
+        self.cec.receive_keys=self.cec_receive.isChecked()
+        self.cec_receive.toggled.connect(lambda enabled:setattr(self.cec,'receive_keys',enabled))
+        status=QLabel(getattr(getattr(parent,'cec_input',None),'message','CEC příjem: dosud neaktivován.'))
+        status.setWordWrap(True);f.addWidget(status)
+        if parent is not None and hasattr(parent,'cec_input'):parent.cec_input.status.connect(status.setText)
         row=QHBoxLayout(); f.addLayout(row)
         refresh=QPushButton('Najít adaptéry'); refresh.clicked.connect(refresh_cec); row.addWidget(refresh)
         self.cec_buttons=[]
         for label,action in [('Adaptér','inspect'),('Připravit','prepare'),('Zjistit TV','query'),('Zapnout TV','on'),('Standby TV','off')]:
             b=QPushButton(label); b.clicked.connect(lambda checked=False,action=action:self.cec.run(self.cec_device.currentText(),action)); row.addWidget(b); self.cec_buttons.append(b)
         self.cec.busy.connect(lambda busy:[b.setEnabled(not busy) for b in self.cec_buttons])
-        info=QLabel('Všechny CEC akce jsou ruční. Připravit nastaví adaptér jako Playback. Zapnutí může podle nastavení TV změnit její zdroj; Volba HDMI kiosku a přepínání vstupů jsou dostupné na samostatné stránce Ovladač TV. CEC nepřesouvá obsah kiosku. Podpora Panasonic Viera plazmy musí být ověřena na konkrétním modelu.')
+        info=QLabel('Příjem tlačítek po uložení připraví adaptér jako Playback. Ostatní CEC akce jsou ruční. Příjem ovládá šipky, OK, Zpět, nabídku, Play/Pause, Stop, kanály a hlasitost; podporovaná tlačítka závisí na TV. Připravit nastaví adaptér jako Playback. Zapnutí může podle nastavení TV změnit její zdroj; Volba HDMI kiosku a přepínání vstupů jsou dostupné na samostatné stránce Ovladač TV. CEC nepřesouvá obsah kiosku. Podpora Panasonic Viera plazmy musí být ověřena na konkrétním modelu.')
         info.setWordWrap(True); f.addWidget(info)
         self.cec_output=QPlainTextEdit(); self.cec_output.setReadOnly(True); self.cec.result.connect(self.cec_output.setPlainText); f.addWidget(self.cec_output,1)
         buttons=QDialogButtonBox(QDialogButtonBox.StandardButton.Save|QDialogButtonBox.StandardButton.Cancel)
@@ -216,7 +223,7 @@ class SettingsDialog(QDialog):
         self.cfg['display']={**self.cfg['display'],'local':self.local.currentData(),'external':self.tv.currentData(),'layout':self.display_layout.currentData()}
         self.cfg['display']['power']={'backlight':self.backlight.text().strip(),'idleSeconds':self.display_idle.value()*60,'powerButton':self.physical_power.isChecked()}
         self.cfg['hardware']={'device':self.encoder_device.text().strip(),'step':self.encoder_step.value(),'relativeCode':self.encoder_axis.value(),'muteCode':self.encoder_mute.value(),'invert':self.encoder_invert.isChecked()}
-        self.cfg['cec']={'device':self.cec_device.currentText().strip(),'monitorPower':self.cec_monitor.isChecked()}
+        self.cfg['cec']={'device':self.cec_device.currentText().strip(),'monitorPower':self.cec_monitor.isChecked(),'receiveKeys':self.cec_receive.isChecked()}
         try:
             validate(self.cfg)
             if self.cfg['display']['local'] and self.cfg['display']['local']==self.cfg['display']['external']: raise ValueError('Vyber dva různé displeje.')

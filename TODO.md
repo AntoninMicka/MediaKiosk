@@ -125,5 +125,6 @@ Integrace Android Auto/CarPlay, vlastní streamovací backendy, fork moOde/LIVI,
 - [x] Nezávislé zhasnutí podsvitu DSI po nečinnosti, bez odstranění výstupu; TV při přenosu obsahu zůstává chráněná.
 - [x] Volitelný krátký stisk fyzického PWR Pi 5, s inhibitorovým životním cyklem a uvolněním po pádu GUI; nastavení a idempotentní systémová příprava.
 - [ ] Fyzicky ověřit DSI idle / dotyk / PWR s HDMI i bez něj, nový boot a opakovanou instalaci podle OPERATIONS.md.
-- [ ] Příjem navigace z ovladače TV přes CEC: nejprve potvrdit přijímané stisky na konkrétní TV; dosavadní implementace jen vysílá a dotazuje stav napájení.
+- [x] Volitelný příjem CEC tlačítek přes neblokující Linux follower, bez duplicit kernel RC; propojení se stejnou Qt navigací, médii, kanály a MASTER jako dosavadní ovládání.
+- [ ] Fyzicky ověřit CEC tlačítka na konkrétní TV, včetně držení, dialogů, HDMI hotplug a restartu. Implementace a simulované testy nejsou důkazem přijatých stisků z TV.
 - Uživatelská zpětná vazba po ošetření GL fences: další pád nezaznamenán; délka zkoušky a dlouhodobý trend deskriptorů nebyly dodány.

@@ -155,6 +155,14 @@ Odstraní pouze `-nocursor` ze spravovaného drop-inu a zachová zálohu. Reboot
 
 V dolní liště otevři **Ovladač TV**. Nabízí probuzení s ověřením stavu, uspání, HDMI kiosku, volbu HDMI 1–4 nebo vlastní CEC adresy, nabídku vstupů, šipky, OK, menu a hlasitost TV. Funguje i bez `/dev/uinput`. Vyber adaptér patřící TV v Nastavení → TV / CEC. Přímé přepínání vstupů závisí na podpoře TV; viz [podrobný postup](OPERATIONS.md#samostatný-ovladač-tv).
 
+**Ovladač TV → kiosek přes CEC:** v Nastavení → TV / CEC vyber správný adaptér,
+zaškrtni **Ovládat kiosek ovladačem TV přes CEC** a ulož. Potom na TV vyber
+HDMI vstup Pi / zařízení MediaKiosk. Příjem připraví Playback adaptér bez
+zapínání či přepínání TV. Šipky/OK, Zpět/nabídka, přehrávání, kanály a MASTER
+používají ovládání kiosku; dostupná tlačítka závisejí na TV. Stav příjmu je
+v nastavení a logu. [Mapování, diagnostika a omezení](OPERATIONS.md#příjem-tlačítek-tv-přes-hdmi-cec).
+
+
 Uživatel 2. 12. 2026 potvrdil funkční zvuk, HBO a ovládání/uspání TV. Nové probouzení a přepínání vstupů čekají na ověření na zařízení.
 
 ## Nastavení zvuku (důležité)
