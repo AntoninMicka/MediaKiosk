@@ -10,7 +10,7 @@ import tarfile
 from manage import ROOT, CONTENT
 
 PACKAGES = ['python3', 'python3-pyside6.qtwidgets', 'python3-pyside6.qtwebenginewidgets',
-            'alsa-utils', 'pulseaudio-utils', 'qt6-wayland', 'python3-evdev', 'xdotool', 'x11-xserver-utils', 'wmctrl', 'v4l-utils', 'xinput']
+            'alsa-utils', 'pulseaudio-utils', 'qt6-wayland', 'python3-evdev', 'xdotool', 'x11-xserver-utils', 'libxss1', 'wmctrl', 'v4l-utils', 'xinput']
 
 
 TV_PACKAGES = ['libmpv2', 'python3-pyside6.qtopenglwidgets', 'python3-pyside6.qtnetwork']
@@ -20,6 +20,7 @@ def main(argv=None):
     parser.add_argument('--defer-boot-refresh', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--show-cursor', action='store_true', help='Povolit kurzor v existujícím spravovaném moOde xinit profilu')
     parser.add_argument('--input-controls', action='store_true', help='Připravit uinput a oprávnění virtuální klávesnice/touchpadu')
+    parser.add_argument('--display-power', action='store_true', help='Připravit samostatné uspávání podsvitu DSI a fyzické PWR na Pi 5')
     parser.add_argument('--power-controls', action='store_true', help='Povolit restart/vypnutí z GUI pro kiosk účet pomocí omezeného sudoers pravidla')
     parser.add_argument('--boot-splash', action='store_true', help='Zapnout systémový Plymouth splash na Raspberry Pi s initramfs')
     parser.add_argument('--reboot', action='store_true', help='Po úspěšné instalaci naplánovat restart cíle za 1 minutu (sudo)')
@@ -38,6 +39,7 @@ def main(argv=None):
     packages = PACKAGES + (['libwidevinecdm0'] if args.with_drm else [])
     if args.with_tv or args.with_tvheadend: packages += TV_PACKAGES
     if args.with_tvheadend: packages += ['tvheadend']
+    if args.display_power: packages += ['systemd']
     if args.power_controls: packages += ['sudo']
     if args.boot_splash: packages += ['plymouth','plymouth-themes','initramfs-tools']
     options = []
@@ -63,6 +65,9 @@ def main(argv=None):
             helper = shlex.quote(args.prefix+'/lib/mediakiosk/deploy/setup-tv.py') if args.prefix else '"$HOME/.local/lib/mediakiosk/deploy/setup-tv.py"'
             flags = (['--tv-hat'] if args.tv_hat else []) + (['--permissions'] if args.with_tvheadend else [])
             subprocess.run(ssh[:1]+['-t']+ssh[1:]+['/usr/bin/python3 '+helper+' '+shlex.join(flags)],check=True)
+        if args.display_power:
+            helper = shlex.quote(args.prefix+'/lib/mediakiosk/deploy/setup-display-power.py') if args.prefix else '"$HOME/.local/lib/mediakiosk/deploy/setup-display-power.py"'
+            subprocess.run(ssh[:1]+['-t']+ssh[1:]+['/usr/bin/python3 '+helper],check=True)
         if args.show_cursor:
             helper = shlex.quote(args.prefix+'/lib/mediakiosk/deploy/setup-cursor.py') if args.prefix else '"$HOME/.local/lib/mediakiosk/deploy/setup-cursor.py"'
             subprocess.run(ssh[:1]+['-t']+ssh[1:]+['/usr/bin/python3 '+helper],check=True)
@@ -97,6 +102,8 @@ def main(argv=None):
         subprocess.run(['/usr/bin/python3',str(ROOT/'deploy/setup-tv.py'),*(['--tv-hat'] if args.tv_hat else []),*(['--permissions'] if args.with_tvheadend else [])],check=True)
     if args.show_cursor and not args.defer_boot_refresh:
         subprocess.run(['/usr/bin/python3',str(ROOT/'deploy/setup-cursor.py')],check=True)
+    if args.display_power and not args.defer_boot_refresh:
+        subprocess.run(['/usr/bin/python3',str(ROOT/'deploy/setup-display-power.py')],check=True)
     if args.input_controls and not args.defer_boot_refresh:
         subprocess.run(['/bin/sh',str(ROOT/'deploy/setup-input.sh')],check=True)
     if not args.defer_boot_refresh:

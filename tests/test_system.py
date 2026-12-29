@@ -35,6 +35,12 @@ class SystemTests(unittest.TestCase):
         self.assertFalse(any('manage.py' in ' '.join(c) or 'installer.py' in ' '.join(c) for c in commands))
         self.assertFalse(any('shutdown' in c or 'reboot' in c for c in commands))
 
+    def test_display_power_has_explicit_idempotent_setup_after_layout(self):
+        code, commands=self.run_setup('setup','--display-layout','--display-power')
+        self.assertEqual(code,0)
+        self.assertIn('python3-evdev',commands[1]);self.assertIn('libxss1',commands[1])
+        self.assertEqual(commands[-2:],[system.helper('setup-display.py'),system.helper('setup-display-power.py')])
+
     def test_unselected_steps_are_never_enabled(self):
         code, commands = self.run_setup('setup', '--input-controls')
         self.assertEqual(code, 0)

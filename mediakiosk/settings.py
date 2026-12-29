@@ -92,6 +92,18 @@ class SettingsDialog(QDialog):
         f.addRow('Rozložení při startu',self.display_layout)
         f.addRow('Ovládací displej',self.local); f.addRow('Externí displej',self.tv)
         info=QLabel('Profil RPi při příštím startu Xorg zruší zrcadlení: DSI-1-2 primární, rotace left; HDMI-1 napravo. Rozložení se použije před startem GUI, potom se namapuje dotyk. Přenos obsahu na TV zůstává ruční. Na Waylandu rozložení řídí compositor.'); info.setWordWrap(True); f.addRow(info)
+        power_cfg=cfg.get('display',{}).get('power',{})
+        self.backlight=QLineEdit(power_cfg.get('backlight',''))
+        self.backlight.setPlaceholderText('/sys/class/backlight/<zařízení>/bl_power')
+        self.display_idle=QSpinBox();self.display_idle.setRange(0,1440)
+        self.display_idle.setSpecialValueText('Nikdy');self.display_idle.setSuffix(' min')
+        self.display_idle.setValue((power_cfg.get('idleSeconds',300)+59)//60)
+        self.physical_power=QCheckBox('Krátký stisk fyzického PWR přepíná malý displej')
+        self.physical_power.setChecked(power_cfg.get('powerButton',False))
+        f.addRow('Podsvit DSI',self.backlight);f.addRow('Uspat malý displej po nečinnosti',self.display_idle)
+        f.addRow(self.physical_power)
+        note=QLabel('TV při přenosu obsahu zůstává vzhůru. Malý displej zhasíná samostatně přes podsvit; dotyk, klávesnice nebo PWR jej probudí. Oprávnění připraví system-setup --display-power. Dlouhé držení PWR není softwarové vypnutí; zařízení vypínej přes nabídku Napájení.')
+        note.setWordWrap(True);f.addRow(note)
         hardware=QWidget(); tabs.addTab(hardware,'Enkodér'); f=QFormLayout(hardware)
         h=cfg.get('hardware',{})
         self.encoder_device=QLineEdit(h.get('device','')); self.encoder_device.setPlaceholderText('/dev/input/by-id/… (prázdné = vypnuto)')
@@ -202,6 +214,7 @@ class SettingsDialog(QDialog):
         self.cfg.setdefault('liveTV',{}).update(enabled=self.live_tv_enabled.isChecked(), tvheadend=tvh)
         self.cfg['drm']={'widevinePath':self.widevine.text().strip()}
         self.cfg['display']={**self.cfg['display'],'local':self.local.currentData(),'external':self.tv.currentData(),'layout':self.display_layout.currentData()}
+        self.cfg['display']['power']={'backlight':self.backlight.text().strip(),'idleSeconds':self.display_idle.value()*60,'powerButton':self.physical_power.isChecked()}
         self.cfg['hardware']={'device':self.encoder_device.text().strip(),'step':self.encoder_step.value(),'relativeCode':self.encoder_axis.value(),'muteCode':self.encoder_mute.value(),'invert':self.encoder_invert.isChecked()}
         self.cfg['cec']={'device':self.cec_device.currentText().strip(),'monitorPower':self.cec_monitor.isChecked()}
         try:

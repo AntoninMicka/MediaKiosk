@@ -34,9 +34,10 @@ class TvInstallationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             path=Path(d)/'instance/config/mediakiosk/config.json'
             cfg=load('/nonexistent/mediakiosk.json');cfg['liveTV']['tvheadend']['credentialsFile']='/private/keep.json'
+            cfg['display']['power']={'backlight':'/sys/class/backlight/keep-panel/bl_power','idleSeconds':900,'powerButton':False}
             save(cfg,path)
             result=setup_display.enable_profile(path)
-            self.assertEqual(result['display'],{'layout':'pi-touch-display-2','local':'DSI-1-2','external':'HDMI-1'})
+            self.assertEqual(result['display'],{**cfg['display'],'layout':'pi-touch-display-2','local':'DSI-1-2','external':'HDMI-1'})
             self.assertEqual(result['audio'],cfg['audio'])
             self.assertEqual(result['liveTV'],cfg['liveTV'])
             before=path.read_bytes()

@@ -1335,3 +1335,87 @@ přesunem mezi dvěma okny a následným 60sekundovým přehráváním. Během
 bez soustavného růstu; žádné chyby,
 stream byl uvolněn. Jde o místní softwarový renderer v Xvfb, ne reprodukci
 úniku ovladače Pi. Přijetí opravy na fyzickém cíli zůstává otevřené.
+
+
+### Samostatné uspávání DSI a fyzické PWR na Pi 5
+
+Ochrana před automatickým zhasnutím během přenosu na TV zůstává aktivní.
+Xorg DPMS je společný pro celou X obrazovku, proto malý displej používá
+samostatný sysfs `bl_power`, nikoli `xrandr --off` nebo globální DPMS off.
+Jeho usnutí nemění geometrii, dotyk, přehrávání ani polohu TV okna.
+Ochrana TV při startu jednou probudí Xorg; při opakovaném vynucení každých
+15 sekund už neresetuje čas nečinnosti malého displeje.
+
+Z adresáře projektu na správcovském počítači, po aktualizaci kódu:
+
+```bash
+./mediakiosk.sh appsteward --target moode update --direct .
+./mediakiosk.sh appsteward --target moode action system-setup -- --display-power
+```
+
+Akce nainstaluje potřebné balíčky a připraví pouze skupinu `mediakiosk-display`,
+pravidlo `/etc/udev/rules.d/72-mediakiosk-display-power.rules` a konfiguraci
+vybrané instance. Nezmění `.xinitrc`, logind.conf ani výchozí akci tlačítka
+v celém systému. Opakování přepíše stejný soubor pravidla, zachová nastavený
+čas nečinnosti a nevytvoří další kopii kiosku. Při více dostupných podsvitech
+se nesmí hádat: přímo v prostředí cílové instance lze spustit
+`python3 deploy/setup-display-power.py --backlight NÁZEV` podle
+`ls /sys/class/backlight`. Musí být vybrán DSI ovládací displej.
+
+**Nová grafická relace nebo restart Pi je nutný pro načtení nové skupiny.**
+Samotná aktualizace/restart procesu GUI skupiny nepřidá. Skript nic nerestartuje,
+nezhasíná ani nevypíná. GUI dále běží jako běžný uživatel.
+
+Výchozí čas je 300 sekund, 0 znamená nikdy. Nastavuje se v Nastavení → Displeje;
+konfigurace je `display.power` s poli `backlight`, `idleSeconds`, `powerButton`.
+Čas nečinnosti se čte z XScreenSaver na jedné vlastní X11 přípojce; aktivita
+vstupů Xorg (včetně klávesnice/ovladače) může malý displej probudit. Podsvit má
+právo měnit jen připravený účet. Pokud podsvit nebo oprávnění chybí, start aplikace
+pokračuje a PWR se nepřebírá. Při běžném ukončení se obnoví původní stav podsvitu.
+
+Fyzické PWR se hledá podle jména `pwr_button` a ověřené jediné klávesy KEY_POWER,
+nikoli čísla event zařízení. Pomocný proces běží bez root pod
+`systemd-inhibit --what=handle-power-key --mode=block --no-ask-password`.
+Teprve po získání inhibitoru převezme vyhrazené zařízení. Krátký dokončený
+stisk pod 1,5 sekundy přepne podsvit; autorepeat, dlouhý stisk a poškozená
+sekvence SYN_DROPPED se nepovažují za krátký stisk. PWR probuzení jednou
+probudí také Xorg z případného globálního DPMS, stejně jako běžný vstup.
+Dlouhý stisk není softwarové vypnutí: používej nabídku Napájení. Hardwarové
+nouzové vypnutí firmware tímto softwarem nelze změnit.
+
+Inhibitor žije jen s pomocným procesem. Zavření kiosku nebo EOF jeho stdin
+při pádu GUI uvolní vstup i inhibitor; výchozí systémové chování se vrátí.
+Nejde o inhibitor `sleep`/`shutdown` celého počítače. Log musí ukázat
+`Fyzické PWR: připraveno` a přechody `Malý displej: uspán/probuzen`.
+Pokud inhibitor či vstup nejdou otevřít, PWR není aktivní a skutečný důvod je v logu.
+
+Fyzická akceptace na Pi dosud neprovedena:
+
+- S obrazem na TV nechat DSI usnout; TV/video i zvuk pokračují a geometrie se nemění.
+- Dotyk i krátký PWR probudí DSI; další krátký PWR jej zhasne bez vypnutí Pi.
+- Stejné chování bez HDMI, včetně probuzení po globálním DPMS.
+- Reinstalace a nový boot zachovají nastavení a funkci oprávnění.
+- Po ukončení GUI není v `systemd-inhibit --list` jeho inhibitor a původní systémová obsluha PWR se vrátí.
+
+### Příjem tlačítek TV přes HDMI-CEC
+
+CEC je obousměrné a TV může předat tlačítka svého ovladače připojenému Pi;
+[libCEC tuto funkci podporuje](https://libcec.com/). TV musí mít povolené CEC
+(EasyLink, Viera Link apod.) a posílat klávesy zdroji kiosku. Dostupná tlačítka
+závisejí na TV; hlasitost a Power mohou zůstat vyhrazené televizoru.
+Dosavadní `CecController` příkazy odesílá a čte power status, nemá přijímač
+kláves připojený k navigaci. Příjem tedy touto změnou není implementován.
+Pro ověření lze na Pi použít `cec-ctl --device=/dev/cecN --monitor` na adaptéru
+již připraveném jako Playback pro TV; nahraď N správným adaptérem z Nastavení
+→ TV / CEC. Monitor sám nepřepíná zdroj ani neposílá Power. Stisky ovladače
+mohou ukázat `User Control Pressed/Released`; případné další mapování má
+používat stejnou navigaci a mediální akce jako DOBE a respektovat editaci textu.
+
+Místní ověření uspávání/PWR: **256 testů, OK, 1 vynechaný**. Zahrnuje
+časování krátkého/dlouhého stisku, SYN_DROPPED, uspání/probuzení a obnovu
+podsvitu na testovacím souboru, uvolnění skutečného pomocného procesu po EOF,
+opakovanou systémovou přípravu s nahrazenými privilegovanými příkazy a
+zachování konfigurace. V dočasném Xvfb skutečný XScreenSaver idle při
+opakovaném vynucení ochrany TV pokračoval z 1202 na 1405 ms. Test neměl
+fyzický podsvit, PWR ani CEC adaptér; tyto části vyžadují uvedenou akceptaci
+na Pi. Na cíli nebyly z této vývojové relace provedeny žádné změny.

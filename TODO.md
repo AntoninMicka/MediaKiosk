@@ -118,3 +118,12 @@ Integrace Android Auto/CarPlay, vlastní streamovací backendy, fork moOde/LIVI,
 - [x] Ošetřit opožděné odpovědi starého loadfile a síťového spojení při přepnutí.
 - [x] Read-only porovnání channel/list a channel/grid přes `diagnostics --tv-channels`, bez streamování, ladění či admin práv.
 - [x] Doplnění chybějících kanálů vyřešil uživatel; další ladění multiplexů není rozpracované.
+
+
+## Samostatné uspávání a PWR
+
+- [x] Nezávislé zhasnutí podsvitu DSI po nečinnosti, bez odstranění výstupu; TV při přenosu obsahu zůstává chráněná.
+- [x] Volitelný krátký stisk fyzického PWR Pi 5, s inhibitorovým životním cyklem a uvolněním po pádu GUI; nastavení a idempotentní systémová příprava.
+- [ ] Fyzicky ověřit DSI idle / dotyk / PWR s HDMI i bez něj, nový boot a opakovanou instalaci podle OPERATIONS.md.
+- [ ] Příjem navigace z ovladače TV přes CEC: nejprve potvrdit přijímané stisky na konkrétní TV; dosavadní implementace jen vysílá a dotazuje stav napájení.
+- Uživatelská zpětná vazba po ošetření GL fences: další pád nezaznamenán; délka zkoušky a dlouhodobý trend deskriptorů nebyly dodány.

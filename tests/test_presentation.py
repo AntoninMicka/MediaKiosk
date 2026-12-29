@@ -27,6 +27,8 @@ class PresentationTests(unittest.TestCase):
                 guard.start()  # Never capture our own disabled values.
                 self.assertEqual(sum(c.args == ('xset', 'q') for c in run.call_args_list), 1)
                 guard.enforce()
+                self.assertEqual(sum(c.args == ('xset', 's', 'reset') for c in run.call_args_list), 1)
+                self.assertEqual(sum(c.args == ('xset', 'dpms', 'force', 'on') for c in run.call_args_list), 1)
                 guard.stop()
                 self.assertFalse(guard.timer.isActive())
                 self.assertIn(unittest.mock.call('xset', 's', '600', '300'), run.call_args_list)

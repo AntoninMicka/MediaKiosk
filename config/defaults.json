@@ -40,7 +40,12 @@
   "display": {
     "local": "",
     "external": "",
-    "layout": "existing"
+    "layout": "existing",
+    "power": {
+      "backlight": "",
+      "idleSeconds": 300,
+      "powerButton": false
+    }
   },
   "hardware": {
     "device": "",

@@ -81,6 +81,8 @@ def validate(cfg):
                 raise ValueError(f'Neplatná hodnota {k}.')
     if cfg.get('display', {}).get('layout', 'existing') not in ('existing', 'pi-touch-display-2'):
         raise ValueError('Neplatný profil rozložení displejů.')
+    from .display_power_config import validate_settings as validate_display_power
+    validate_display_power(cfg.get('display', {}).get('power', {}))
     a = cfg['audio']
     if not isinstance(a['card'],str) or not isinstance(a['control'],str) or not a['control'].strip() or a['control'].startswith('-'):
         raise ValueError('Zadej platný ALSA mixer.')

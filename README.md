@@ -186,6 +186,16 @@ Použité mechanismy: [PulseAudio PULSE_SINK](https://www.freedesktop.org/projec
 
 Nastavení → Displeje: vyber malý dotykový displej a TV podle jména výstupu. Při zrcadlení na Pi vyber profil **RPi Touch Display 2 + HDMI vedle sebe** a restartuj kiosek/grafickou relaci; vlastní start nastaví rozšířenou plochu ještě před inicializací Qt. Profil lze také uložit a použít přes akci `system-setup -- --display-layout` vybrané instance. Nativní DSI režim se ověřuje z `xrandr`; na současném Pi je to 1200×1920, po rotaci `left` plocha 1920×1200. Volba ovládacího displeje se použije při příštím spuštění; externí výstup při příštím ručním přesunu. Automatický výběr používá primární a jiný dostupný výstup. Při jediném výstupu je TV tlačítko neaktivní.
 
+**Samostatné uspávání DSI a PWR na Pi 5:** po aktualizaci instance spusť
+`./mediakiosk.sh appsteward --target moode action system-setup -- --display-power`
+a obnov grafickou relaci nebo restartuj Pi kvůli nové skupině. Malý displej pak
+zhasne po 5 minutách nečinnosti, TV při přenosu obsahu zůstane vzhůru.
+Krátký stisk fyzického PWR (<1,5 s) přepíná jen podsvit malého displeje;
+dotyk/klávesnice ho také probudí. Čas a PWR lze změnit v **Nastavení → Displeje**.
+Nejde o vypnutí XRandR výstupu: okna, rotace a dotyk zůstávají na svém místě.
+Podrobnosti a fyzické ověření: [provozní postup](OPERATIONS.md#samostatné-uspávání-dsi-a-fyzické-pwr-na-pi-5).
+
+
 ```sh
 # Wayland (pokud compositor poskytuje wlr-output-management)
 wlr-randr

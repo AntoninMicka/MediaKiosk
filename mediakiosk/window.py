@@ -17,6 +17,7 @@ from .touch import TouchMapper, TOUCH_DISPLAY_2_OUTPUT
 from .input import InputManager
 from .smart_home_embedded import SmartHomeDashboard
 from .presentation import PresentationGuard, VirtualPointer
+from .display_power import DisplayPower
 from .remote import RemoteControlWidget
 from .remote_input import RemoteInputRouter, context_menu_for_focus
 from .external import ExternalApplication, focus_window, focused_window, command
@@ -48,6 +49,7 @@ class MainWindow(QMainWindow):
         self.empty=QLabel('Vyber nebo přidej aplikaci v Nastavení.'); self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter); self.empty.setWordWrap(True); self.local_layout.addWidget(self.empty)
         self.content.addWidget(self.local_page)
         self.presentation=PresentationGuard(self)
+        self.display_power=DisplayPower(cfg.get('display',{}).get('power',{}),self)
         self.virtual_pointer=VirtualPointer()
         self.pointer_position=None; self.pointer_context=None; self.pointer_bounds=None
         self.input=InputManager(self.focus_target,pointer=self.pointer_target,motion=self.move_remote_pointer)
@@ -482,6 +484,7 @@ class MainWindow(QMainWindow):
         drm_changed = self.cfg.get('drm', {}) != dlg.cfg.get('drm', {})
         routing_changed = any(self.cfg['audio'].get(k, '') != dlg.cfg['audio'].get(k, '') for k in ('card','pulseSink','playbackDevice'))
         self.remote_input.configure(dlg.cfg.get("remoteInput",{}))
+        self.display_power.configure(dlg.cfg.get('display',{}).get('power',{}))
         self.cfg=dlg.cfg; self.audio.configure(self.cfg['audio']); self.hardware.configure(self.cfg.get('hardware',{})); self.apply_apps()
         if drm_changed:
             QMessageBox.information(self, 'DRM nastavení uloženo', 'Pro načtení Widevine restartuj MediaKiosk.')
@@ -492,6 +495,7 @@ class MainWindow(QMainWindow):
         if self.shutting:event.accept(); return
         self.shutting=True
         self.remote_input.stop()
+        self.display_power.stop()
         self.presentation.stop()
         self.virtual_pointer.hide()
         self.idle_tv.hide(); self.idle_tv.deleteLater()

@@ -32,7 +32,7 @@ def plan(args):
     if args.operation == 'refresh':
         return [helper('setup-power.py', '--refresh'), helper('boot-splash.py', 'refresh')]
     selected = any((args.dependencies, args.with_drm, args.input_controls,
-                    args.power_controls, args.boot_splash, args.show_cursor, args.with_tv, args.with_tvheadend, args.tv_hat, args.tvheadend_permissions, args.display_layout))
+                    args.power_controls, args.boot_splash, args.show_cursor, args.with_tv, args.with_tvheadend, args.tv_hat, args.tvheadend_permissions, args.display_layout, args.display_power))
     if not selected:
         raise ValueError('Vyber alespoň jeden systémový krok; --help vypíše možnosti.')
     commands = []
@@ -45,6 +45,8 @@ def plan(args):
         packages.append('tvheadend')
     if args.with_drm:
         packages.append('libwidevinecdm0')
+    if args.display_power:
+        packages += ['python3-evdev', 'libxss1', 'systemd']
     if args.power_controls:
         packages.append('sudo')
     if args.boot_splash:
@@ -59,6 +61,8 @@ def plan(args):
                          'raise SystemExit(0 if p else 2)'])
     if args.display_layout:
         commands.append(helper('setup-display.py'))
+    if args.display_power:
+        commands.append(helper('setup-display-power.py'))
     if args.tv_hat or args.with_tvheadend or args.tvheadend_permissions:
         commands.append(helper('setup-tv.py', *(['--tv-hat'] if args.tv_hat else []), *(['--permissions'] if args.with_tvheadend or args.tvheadend_permissions else [])))
     if args.input_controls:
@@ -122,6 +126,7 @@ def status():
         input_group = False
     files = [
         '/etc/udev/rules.d/70-mediakiosk-uinput.rules',
+        '/etc/udev/rules.d/72-mediakiosk-display-power.rules',
         '/etc/modules-load.d/mediakiosk-uinput.conf',
         f'/etc/sudoers.d/mediakiosk-power-{uid}',
         f'/etc/polkit-1/rules.d/60-mediakiosk-power-{uid}.rules',
@@ -136,7 +141,7 @@ def status():
         'uid': uid,
         'tools': {name: shutil.which(name) for name in
                   ('amixer', 'pactl', 'xdotool', 'wmctrl', 'xinput', 'xset',
-                   'cec-ctl', 'sudo', 'apt-get', 'update-initramfs', 'plymouth')},
+                   'cec-ctl', 'systemd-inhibit', 'sudo', 'apt-get', 'update-initramfs', 'plymouth')},
         'files': {name: file_status(Path(name)) for name in files},
         'input_group_active_in_this_process': input_group,
         'uinput': {'state': file_status(Path('/dev/uinput')),
@@ -156,7 +161,7 @@ def main(argv=None):
     sub = parser.add_subparsers(dest='operation', required=True)
     sub.add_parser('status', help='Read-only systémový inventář, bez sudo a bez změn.')
     setup = sub.add_parser('setup', help='Výslovná příprava vybraných systémových funkcí.')
-    for flag in ('dependencies', 'with-drm', 'input-controls', 'power-controls', 'boot-splash', 'show-cursor', 'with-tv', 'with-tvheadend', 'tv-hat', 'tvheadend-permissions', 'display-layout'):
+    for flag in ('dependencies', 'with-drm', 'input-controls', 'power-controls', 'boot-splash', 'show-cursor', 'with-tv', 'with-tvheadend', 'tv-hat', 'tvheadend-permissions', 'display-layout', 'display-power'):
         setup.add_argument('--' + flag, action='store_true')
     refresh = sub.add_parser('refresh', help='Obnovit jen již zapnuté napájení a boot splash.')
     restore = sub.add_parser('restore', help='Vrátit jednu systémovou funkci původním helperem.')

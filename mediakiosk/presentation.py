@@ -27,15 +27,19 @@ class PresentationGuard(QObject):
             return
         self.saved = (saver.groups(), dpms.group(1) if dpms else None)
         self.active = True
+        # Wake once, then disable global blanking without synthesizing activity.
+        # Repeated s reset would also reset the independent DSI idle timer.
+        command('xset', 's', 'reset')
+        if self.saved[1] is not None:command('xset', 'dpms', 'force', 'on')
         self.enforce()
         self.timer.start()
 
     def enforce(self):
         if not self.active:
             return
-        commands = [('xset', 's', '0', '0'), ('xset', 's', 'reset')]
+        commands = [('xset', 's', '0', '0')]
         if self.saved[1] is not None:
-            commands.extend([('xset', 'dpms', 'force', 'on'), ('xset', '-dpms')])
+            commands.append(('xset', '-dpms'))
         for args in commands:
             if command(*args) is None:
                 logging.getLogger(__name__).warning('Blokování uspání obrazu selhalo: %s', ' '.join(args))

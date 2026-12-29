@@ -60,7 +60,8 @@ class TvCredentialsSettingsTests(unittest.TestCase):
         self.assertEqual(dialog.local.currentData(),'DSI-1-2')
         self.assertEqual(dialog.tv.currentData(),'HDMI-1')
         dialog.accept()
-        self.assertEqual(dialog.cfg['display'],{'local':'DSI-1-2','external':'HDMI-1','layout':'pi-touch-display-2'})
+        self.assertEqual(dialog.cfg['display'],{'local':'DSI-1-2','external':'HDMI-1','layout':'pi-touch-display-2',
+            'power':{'backlight':'','idleSeconds':300,'powerButton':False}})
 
     def test_empty_new_username_keeps_existing_credentials_and_dialog_open(self):
         with tempfile.TemporaryDirectory() as d:
