@@ -74,16 +74,21 @@ def display_layout_command(text, profile):
     hdmi = outputs.get('HDMI-1')
     if not dsi or not dsi['connected']:
         raise ValueError('DSI-1-2 není připojen; rozložení nebylo změněno.')
-    if '1920x1200' not in dsi['modes']:
-        raise ValueError('DSI-1-2 nenabízí režim 1920x1200; rozložení nebylo změněno.')
+    # Touch Display 2 exposes a portrait native mode on the target Xorg driver.
+    # Other driver versions expose the landscape mode; rotate the actual mode.
+    mode = next((name for name in ('1200x1920','1920x1200') if name in dsi['modes']), None)
+    if mode is None:
+        raise ValueError('DSI-1-2 nenabízí režim 1200x1920 ani 1920x1200; rozložení nebylo změněno.')
+    native_width, native_height = map(int, mode.split('x'))
+    rotated_width, rotated_height = native_height, native_width
     connected_hdmi = bool(hdmi and hdmi['connected'])
     if connected_hdmi and '1920x1080' not in hdmi['modes']:
         raise ValueError('HDMI-1 nenabízí režim 1920x1080; rozložení nebylo změněno.')
-    dsi_ready = dsi['primary'] and dsi['rotation'] == 'left' and dsi['geometry'] == (1200,1920,0,0)
-    hdmi_ready = not connected_hdmi or (hdmi['rotation'] == 'normal' and hdmi['geometry'] == (1920,1080,1200,0))
+    dsi_ready = dsi['primary'] and dsi['rotation'] == 'left' and dsi['geometry'] == (rotated_width,rotated_height,0,0)
+    hdmi_ready = not connected_hdmi or (hdmi['rotation'] == 'normal' and hdmi['geometry'] == (1920,1080,rotated_width,0))
     if dsi_ready and hdmi_ready:
         return []
-    command = ['xrandr','--output','DSI-1-2','--mode','1920x1200','--rotate','left','--primary','--pos','0x0']
+    command = ['xrandr','--output','DSI-1-2','--mode',mode,'--rotate','left','--primary','--pos','0x0']
     if connected_hdmi:
         command += ['--output','HDMI-1','--mode','1920x1080','--rotate','normal','--right-of','DSI-1-2']
     return command
@@ -97,6 +102,7 @@ def configure_x11_layout(display, windowed=False, environ=None, runner=None):
     env = os.environ if environ is None else environ
     log = logging.getLogger(__name__)
     if display.get('layout', 'existing') != TOUCH_DISPLAY_2_LAYOUT or windowed:
+        log.info('Displeje: profil=%s, windowed=%s; rozložení řídí systém.',display.get('layout','existing'),windowed)
         return False
     if (not env.get('DISPLAY') or env.get('XDG_SESSION_TYPE') == 'wayland'
             or env.get('QT_QPA_PLATFORM', 'xcb').split(':',1)[0] != 'xcb'):
@@ -113,8 +119,12 @@ def configure_x11_layout(display, windowed=False, environ=None, runner=None):
             if display_layout_command(verified, TOUCH_DISPLAY_2_LAYOUT):
                 raise ValueError('Xorg nepotvrdil požadované rozšířené rozložení.')
         log.info('Displeje: DSI-1-2 primární, rotace left; připojené HDMI-1 napravo bez zrcadlení.')
+        log.info('Displeje: ověřené výstupy: %s', '; '.join(line for line in (verified if command else query).splitlines() if ' connected' in line))
         return True
     except (OSError, ValueError, subprocess.SubprocessError) as error:
-        detail = str(error) if isinstance(error, ValueError) else type(error).__name__
+        if isinstance(error, subprocess.CalledProcessError):
+            detail = 'xrandr exit '+str(error.returncode)+': '+(error.stderr or '').strip()[:1000]
+        else:
+            detail = str(error) if isinstance(error, ValueError) else type(error).__name__
         log.warning('Displeje: nastavení DSI/HDMI selhalo (%s); start kiosku pokračuje.',detail)
         return False

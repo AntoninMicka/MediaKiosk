@@ -22,6 +22,20 @@ class DisplayLayoutTests(unittest.TestCase):
         self.assertNotIn('1200x0',command)
         self.assertEqual(display_layout_command(EXTENDED,PROFILE['layout']),[])
 
+    def test_actual_pi_portrait_native_mode_is_rotated_to_landscape(self):
+        query="""Screen 0: minimum 320 x 200, current 1920 x 1200, maximum 8192 x 8192
+HDMI-1 connected primary 1920x1080+0+0 (normal left inverted right x axis y axis)
+   1920x1080 50.00*+ 60.00
+HDMI-2 disconnected (normal left inverted right x axis y axis)
+DSI-1-2 connected 1920x1200+0+0 left (normal left inverted right x axis y axis)
+   1200x1920 60.02*+
+"""
+        command=display_layout_command(query,PROFILE['layout'])
+        self.assertEqual(command[command.index('--mode')+1],'1200x1920')
+        self.assertEqual(command[-2:],['--right-of','DSI-1-2'])
+        extended=query.replace('HDMI-1 connected primary 1920x1080+0+0','HDMI-1 connected 1920x1080+1920+0').replace('DSI-1-2 connected ','DSI-1-2 connected primary ')
+        self.assertEqual(display_layout_command(extended,PROFILE['layout']),[])
+
     def test_disconnected_hdmi_is_not_enabled_or_required(self):
         query=MIRROR.split('HDMI-1')[0]+'HDMI-1 disconnected (normal left inverted right x axis y axis)\n'
         self.assertNotIn('HDMI-1',display_layout_command(query,PROFILE['layout']))

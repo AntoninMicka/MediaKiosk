@@ -184,7 +184,7 @@ Použité mechanismy: [PulseAudio PULSE_SINK](https://www.freedesktop.org/projec
 
 ## Dva displeje
 
-Nastavení → Displeje: vyber malý dotykový displej a TV podle jména výstupu. Při zrcadlení na Pi vyber profil **RPi Touch Display 2 + HDMI vedle sebe** a restartuj kiosek/grafickou relaci; vlastní start nastaví rozšířenou plochu ještě před inicializací Qt. Volba ovládacího displeje se použije při příštím spuštění; externí výstup při příštím ručním přesunu. Automatický výběr používá primární a jiný dostupný výstup. Při jediném výstupu je TV tlačítko neaktivní.
+Nastavení → Displeje: vyber malý dotykový displej a TV podle jména výstupu. Při zrcadlení na Pi vyber profil **RPi Touch Display 2 + HDMI vedle sebe** a restartuj kiosek/grafickou relaci; vlastní start nastaví rozšířenou plochu ještě před inicializací Qt. Profil lze také uložit a použít přes akci `system-setup -- --display-layout` vybrané instance. Nativní DSI režim se ověřuje z `xrandr`; na současném Pi je to 1200×1920, po rotaci `left` plocha 1920×1200. Volba ovládacího displeje se použije při příštím spuštění; externí výstup při příštím ručním přesunu. Automatický výběr používá primární a jiný dostupný výstup. Při jediném výstupu je TV tlačítko neaktivní.
 
 ```sh
 # Wayland (pokud compositor poskytuje wlr-output-management)

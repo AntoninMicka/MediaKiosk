@@ -1054,12 +1054,15 @@ nebo Pi. Při dalším startu po přípravě Xorg/moOde a před vytvořením
 `QApplication` provede vlastní start MediaKiosku tento profil:
 
 ```sh
-xrandr --output DSI-1-2 --mode 1920x1200 --rotate left --primary --pos 0x0 \
+xrandr --output DSI-1-2 --mode 1200x1920 --rotate left --primary --pos 0x0 \
        --output HDMI-1 --mode 1920x1080 --rotate normal --right-of DSI-1-2
 ```
 
 Souřadnice HDMI se nevypočítávají ručně; `--right-of` zohlední otočený DSI.
-DSI má po rotaci plochu 1200 × 1920. Bez připojeného HDMI se nastaví pouze
+Aktuálně ověřený ovladač Pi nabízí nativní DSI režim 1200 × 1920;
+po rotaci `left` má tedy DSI plochu 1920 × 1200. Profil vybírá dostupný
+nativní režim z `xrandr`, podporuje i ovladač nabízející 1920 × 1200
+(s výslednou otočenou plochou 1200 × 1920). Bez připojeného HDMI se nastaví pouze
 DSI. Před změnou se ověří připojené výstupy a podporované režimy, po změně
 se rozložení znovu přečte. Pokud už odpovídá, nic se nenastavuje znovu.
 Chybějící DSI, nepodporovaný režim či chyba `xrandr` se zapíše do
@@ -1068,6 +1071,20 @@ následuje dosavadní mapování dotyku (reset libinput kalibrace a map-to-outpu
 na DSI). Při připojení HDMI později za provozu se tímto
 profilem rozložení znovu automaticky neprosazuje; pro jeho aplikaci znovu
 spusť kiosk ve stávající relaci.
+
+Profil lze také výslovně uložit a použít přes již existující systémovou akci,
+po zastavení kiosku a aktualizaci kódu:
+
+```sh
+./mediakiosk.sh appsteward --target moode action system-setup -- --display-layout
+```
+
+Akce zapisuje pouze `display.layout/local/external` do konfigurace vybrané
+instance, zachová audio i přihlášení a použije její Xorg relaci (`DISPLAY=:0`,
+pokud SSH žádný displej nepředalo). Nepotřebuje sudo, neinstaluje balíčky
+a nemění moOde služby. Pokud nastavení aktuální relace selže, vrátí chybu,
+profil však zůstane uložen pro příští start. Pro výpis plánu lze přidat
+`--dry-run`; samotné ověření lze číst v `session.log` a `xrandr --query`.
 
 Výchozí volba **Ponechat rozložení systému** zachovává dosavadní chování.
 Profil se neprovádí ve vývojovém `--windowed` režimu ani pod Waylandem.
@@ -1145,6 +1162,15 @@ zkontroluj jejich obsah. MediaKiosk vrací obecné stavy HTTP bez serverového
 textu, přihlašovacích údajů nebo URL. Obvyklý log kiosku je `session.log`
 v jeho existujícím stavovém adresáři.
 
+Hláška libmpv/OpenGL nově rozlišuje inicializaci jádra a vytvoření render
+kontextu, uvádí verzi kontextu Qt a číselný kód libmpv. Chyba se objeví také
+v `session.log`. Výstup `check --tv` ověřuje knihovny a soukromé údaje;
+neověřuje vytvoření grafického kontextu. Předávání adres GL funkcí podporuje
+varianty Qt přijímající `bytes`, `QByteArray` i `str`; nepodporované volitelné
+GL funkce vracejí nulový ukazatel, výjimky Pythonu nesmějí překročit C callback.
+Podklady: [Qt getProcAddress](https://doc.qt.io/qtforpython-6/PySide6/QtGui/QOpenGLContext.html#getProcAddress)
+a [libmpv OpenGL render API](https://github.com/mpv-player/mpv/blob/master/include/mpv/render_gl.h).
+
 Automatizované testy:
 
 ```sh
@@ -1187,3 +1213,13 @@ generovaný HEVC 320 × 180 / 25 fps + tichá AAC-LATM stopa, Digest HTTP relay,
 přesun obrazu mezi dvěma Qt okny, audio-only rádio, návrat k videu a uvolnění
 streamu; nulový audio výstup, žádné chyby. Tento výsledek neověřuje výkon
 1080p50, fyzické HDMI/DSI, DAC+, TV HAT ani skutečný Tvheadend/MPD na Pi.
+
+Navazující diagnostika 29. 12. 2026: uživatelem dodaný výpis z Pi potvrdil
+`layout=existing`, nativní DSI režim 1200×1920 a jeho otočenou geometrii
+1920×1200. Knihovny na cíli: libmpv 0.40.0, PySide6 6.8.2.1. Uživatelský
+test přímo na Pi potvrdil vytvořený a aktivní Qt OpenGL 3.1 kontext a
+`libmpv OpenGL: OK` při `getProcAddress(bytes)`; žádné médium nepřehrával.
+Lokální oprava předávání funkcí a detekce DSI režimu prošla 235 testy
+(1 volitelný test vynechán) a nativním syntetickým HEVC/AAC-LATM smoke testem.
+Aplikace opraveného profilu a úplné přehrávání na cílovém Pi po aktualizaci
+zůstávají samostatným akceptačním krokem.

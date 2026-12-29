@@ -2,6 +2,8 @@
 from PySide6.QtCore import QTimer, Signal, Qt
 from PySide6.QtOpenGLWidgets import QOpenGLWidget
 from .mpv_core import MpvCore
+from .gl_context import proc_address, context_summary
+import logging
 from .routing import native_audio_device
 
 
@@ -26,16 +28,24 @@ class MpvVideo(QOpenGLWidget):
 
     def initializeGL(self):
         # Qt can recreate the context when reparenting to/from the existing TV window.
+        context = self.context()
+        phase = 'inicializace jádra libmpv'
         try:
+            if context is None or not context.isValid():
+                raise RuntimeError('Qt nevytvořilo platný OpenGL kontext.')
             if self.core is None: self.core = MpvCore(native_audio_device(self.audio), timeout=self.timeout)
-            context = self.context()
-            self.core.create_gl(lambda name: int(context.getProcAddress(name.decode()) or 0))
+            phase = 'vytvoření OpenGL render kontextu'
+            self.core.create_gl(lambda name: proc_address(context, name))
             context.aboutToBeDestroyed.connect(self.release_gl, Qt.ConnectionType.DirectConnection)
             self.broken = False
             self.ready.emit()
-        except (RuntimeError, OSError, TypeError):
+        except (RuntimeError, OSError, TypeError, AttributeError) as error:
             self.broken = True
-            self.failed.emit('TV: nelze inicializovat libmpv/OpenGL. Ověř závislosti a grafickou relaci.')
+            # RuntimeError is our bounded diagnostic, OSError/Qt errors may contain arbitrary text.
+            detail = str(error) if isinstance(error, RuntimeError) else type(error).__name__
+            message = 'TV: '+phase+' selhala; '+context_summary(context)+': '+detail
+            logging.getLogger(__name__).error(message)
+            self.failed.emit(message)
 
     def release_gl(self):
         if self.core:

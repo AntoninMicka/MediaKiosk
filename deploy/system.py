@@ -32,7 +32,7 @@ def plan(args):
     if args.operation == 'refresh':
         return [helper('setup-power.py', '--refresh'), helper('boot-splash.py', 'refresh')]
     selected = any((args.dependencies, args.with_drm, args.input_controls,
-                    args.power_controls, args.boot_splash, args.show_cursor, args.with_tv, args.with_tvheadend, args.tv_hat, args.tvheadend_permissions))
+                    args.power_controls, args.boot_splash, args.show_cursor, args.with_tv, args.with_tvheadend, args.tv_hat, args.tvheadend_permissions, args.display_layout))
     if not selected:
         raise ValueError('Vyber alespoň jeden systémový krok; --help vypíše možnosti.')
     commands = []
@@ -57,6 +57,8 @@ def plan(args):
                          'from mediakiosk.drm import find_widevine; '
                          'p=find_widevine(); print("Widevine CDM:", p or "nenalezen"); '
                          'raise SystemExit(0 if p else 2)'])
+    if args.display_layout:
+        commands.append(helper('setup-display.py'))
     if args.tv_hat or args.with_tvheadend or args.tvheadend_permissions:
         commands.append(helper('setup-tv.py', *(['--tv-hat'] if args.tv_hat else []), *(['--permissions'] if args.with_tvheadend or args.tvheadend_permissions else [])))
     if args.input_controls:
@@ -154,7 +156,7 @@ def main(argv=None):
     sub = parser.add_subparsers(dest='operation', required=True)
     sub.add_parser('status', help='Read-only systémový inventář, bez sudo a bez změn.')
     setup = sub.add_parser('setup', help='Výslovná příprava vybraných systémových funkcí.')
-    for flag in ('dependencies', 'with-drm', 'input-controls', 'power-controls', 'boot-splash', 'show-cursor', 'with-tv', 'with-tvheadend', 'tv-hat', 'tvheadend-permissions'):
+    for flag in ('dependencies', 'with-drm', 'input-controls', 'power-controls', 'boot-splash', 'show-cursor', 'with-tv', 'with-tvheadend', 'tv-hat', 'tvheadend-permissions', 'display-layout'):
         setup.add_argument('--' + flag, action='store_true')
     refresh = sub.add_parser('refresh', help='Obnovit jen již zapnuté napájení a boot splash.')
     restore = sub.add_parser('restore', help='Vrátit jednu systémovou funkci původním helperem.')

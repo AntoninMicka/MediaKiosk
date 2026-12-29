@@ -43,6 +43,7 @@ class MpvCore:
         if not path: raise RuntimeError('TV: chybí libmpv2; spusť instalátor s --with-tv.')
         self.lib = C.CDLL(path)
         definitions = {
+            'mpv_error_string': (C.c_char_p, [C.c_int]),
             'mpv_create': (C.c_void_p, []),
             'mpv_set_option_string': (C.c_int, [C.c_void_p, C.c_char_p, C.c_char_p]),
             'mpv_initialize': (C.c_int, [C.c_void_p]),
@@ -73,17 +74,20 @@ class MpvCore:
                                 'demuxer-lavf-format': 'mpegts', 'hwdec': 'auto-copy',
                                 'cache': 'yes', 'demuxer-max-bytes': '8MiB',
                                 'demuxer-max-back-bytes': '0', 'ytdl': 'no'}.items():
-                self.check(self.lib.mpv_set_option_string(self.handle, name.encode(), value.encode()))
-            self.check(self.lib.mpv_initialize(self.handle))
+                self.check(self.lib.mpv_set_option_string(self.handle, name.encode(), value.encode()), 'nastavení '+name)
+            self.check(self.lib.mpv_initialize(self.handle), 'inicializace jádra')
             for name in ('path', 'time-pos', 'video-params/w', 'video-params/h', 'video-codec', 'audio-codec', 'mpv-version', 'vid'):
                 fmt = 5 if name in ('time-pos', 'video-params/w', 'video-params/h') else 1
-                self.check(self.lib.mpv_observe_property(self.handle, 0, name.encode(), fmt))
+                self.check(self.lib.mpv_observe_property(self.handle, 0, name.encode(), fmt), 'sledování '+name)
         except Exception:
             self.close(); raise
 
-    @staticmethod
-    def check(code):
-        if code < 0: raise RuntimeError('TV: přehrávač odmítl nastavení nebo příkaz.')
+    def check(self, code, operation='příkaz'):
+        if code < 0:
+            # libmpv enum descriptions are fixed strings, never player log text/URLs.
+            message = self.lib.mpv_error_string(code)
+            message = message.decode(errors='replace') if message else 'neznámá chyba'
+            raise RuntimeError('libmpv: '+operation+': '+message+' ('+str(code)+').')
 
     def command(self, *args):
         self.serial += 1
@@ -116,11 +120,23 @@ class MpvCore:
         return result
 
     def create_gl(self, get_proc):
-        self.get_proc = GetProc(lambda context, name: get_proc(name))
+        self.gl_lookup_failed = []
+        def resolve(context, name):
+            try:
+                return get_proc(name)
+            except Exception:
+                # Never let a Python exception cross the C callback boundary.
+                self.gl_lookup_failed.append(name.decode('ascii', errors='replace'))
+                return 0
+        self.get_proc = GetProc(resolve)
         init = GLInit(self.get_proc, None)
         api = C.create_string_buffer(b'opengl')
         params = (RenderParam * 3)(RenderParam(1, C.cast(api, C.c_void_p)), RenderParam(2, pointer(init)), RenderParam(0, None))
-        self.check(self.lib.mpv_render_context_create(C.byref(self.render_context), self.handle, params))
+        code = self.lib.mpv_render_context_create(C.byref(self.render_context), self.handle, params)
+        if self.gl_lookup_failed:
+            self.free_gl()
+            raise RuntimeError('libmpv: Qt nedokázalo předat adresu OpenGL funkce '+self.gl_lookup_failed[0]+'.')
+        self.check(code, 'vytvoření OpenGL render kontextu')
 
     def render(self, fbo, width, height):
         target = GLFbo(fbo, width, height, 0)

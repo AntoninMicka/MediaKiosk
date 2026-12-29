@@ -12,6 +12,8 @@ import installer
 import system
 spec=importlib.util.spec_from_file_location('setup_tv',ROOT/'deploy/setup-tv.py')
 setup_tv=importlib.util.module_from_spec(spec);spec.loader.exec_module(setup_tv)
+spec=importlib.util.spec_from_file_location('setup_display',ROOT/'deploy/setup-display.py')
+setup_display=importlib.util.module_from_spec(spec);spec.loader.exec_module(setup_display)
 
 
 class TvInstallationTests(unittest.TestCase):
@@ -26,6 +28,27 @@ class TvInstallationTests(unittest.TestCase):
             self.assertTrue(setup_tv.enable_hat(path))
             self.assertFalse(setup_tv.enable_hat(path))
             self.assertEqual(path.with_name('config.txt.mediakiosk-tv-hat.bak').read_text(),source)
+
+    def test_display_setup_saves_correct_instance_profile_without_changing_other_settings(self):
+        from mediakiosk.config import load,save
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d)/'instance/config/mediakiosk/config.json'
+            cfg=load('/nonexistent/mediakiosk.json');cfg['liveTV']['tvheadend']['credentialsFile']='/private/keep.json'
+            save(cfg,path)
+            result=setup_display.enable_profile(path)
+            self.assertEqual(result['display'],{'layout':'pi-touch-display-2','local':'DSI-1-2','external':'HDMI-1'})
+            self.assertEqual(result['audio'],cfg['audio'])
+            self.assertEqual(result['liveTV'],cfg['liveTV'])
+            before=path.read_bytes()
+            self.assertEqual(setup_display.enable_profile(path),result)
+            self.assertEqual(path.read_bytes(),before)
+        output=io.StringIO()
+        with patch('sys.stdout',output),patch.object(system.subprocess,'run') as run:
+            self.assertEqual(system.main(['setup','--display-layout','--dry-run']),0)
+        run.assert_not_called()
+        self.assertIn('setup-display.py',output.getvalue())
+        self.assertNotIn('apt-get',output.getvalue())
+        self.assertNotIn('sudo',output.getvalue())
 
     def test_installer_tv_is_opt_in_remote_steps_before_reboot(self):
         with patch.object(installer.subprocess,'run') as run:
