@@ -4,6 +4,8 @@ from pathlib import Path
 from mediakiosk.config import load
 
 def main():
+    import logging
+    logging.basicConfig(level=logging.INFO, format='%(levelname)s %(name)s: %(message)s')
     parser=argparse.ArgumentParser(description='MediaKiosk – etapa 3')
     parser.add_argument('--windowed',action='store_true',help='Vývojový režim bez fullscreen na malém displeji')
     parser.add_argument('--config',type=Path,help='Alternativní konfigurační soubor')

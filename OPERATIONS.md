@@ -216,7 +216,45 @@ Použité specifikace: [XDG autostart](https://specifications.freedesktop.org/au
 
 Připojení HDMI může rozšířit souřadnicovou plochu X11. Dotykový displej pak může mířit do celé plochy včetně TV. MediaKiosk nyní drží původní ovládací displej i při změně primárního monitoru a při změně rozložení obnoví vazbu jednoho rozpoznaného přímého dotykového zařízení na tento výstup. Používá asynchronní `xinput --map-to-output`, bez root a bez úprav konfigurace moOde. Relativní myš, touchpad ani virtuální dálkový ovladač se nemapují. Podrobnosti příkazu: [manuál xinput](https://manpages.debian.org/bookworm/xinput/xinput.1.en.html).
 
-Na cíli doplň balíček `sudo apt-get install xinput` nebo znovu spusť instalátor. V Nastavení → Displeje vyber jméno malého displeje jako **Ovládací displej** a restartuj kiosk. Při automatickém výběru lze dotykový výstup bezpečně určit, pokud kiosk startuje pouze s malým displejem; tuto volbu pak drží i po připojení TV. Při startu s více displeji bez explicitní volby se mapování nemění. Totéž platí, pokud je nalezeno více dotykových zařízení.
+Pro Raspberry Pi Touch Display 2 10,1″ je součástí běžného startu profil
+`11-0041 ili_v3` → `DSI-1-2`. Pokud je DSI ovládací displej (v ověřené
+konfiguraci primární), funguje automaticky i při startu s HDMI; není nutná
+ruční volba ani nový konfigurační soubor. Jiná explicitní volba ovládacího
+displeje má nadále přednost. Rozložení a rotaci nadále připravuje moOde:
+DSI 1920 × 1200, `left` (270°), HDMI 1920 × 1080. MediaKiosk je nemění.
+
+Vlastní launcher spustí GUI až za původní přípravou výstupů v generovaném
+moOde klientu. Po inicializaci Qt/Xorg pak asynchronně provede v tomto pořadí:
+
+```bash
+xinput set-prop "11-0041 ili_v3" "libinput Calibration Matrix" 1 0 0 0 1 0 0 0 1
+xinput --map-to-output "11-0041 ili_v3" DSI-1-2
+```
+
+Používá prostředí aktuální X relace, nikoli pevné `DISPLAY` či číselné ID.
+Reset kalibrace odstraní duplicitní rotaci; `map-to-output` vypočte vazbu podle
+aktuálního RandR výstupu včetně jeho rotace. Při změně geometrie nebo
+připojení/odpojení HDMI se zopakuje celá dvojice. Chyba resetu zabrání
+navazujícímu mapování a při dalším cyklu se pokus obnoví. Nepřítomnost zařízení,
+chybějící `xinput` ani chyba příkazu nezastaví aplikaci; každý příkaz má časový
+limit 1,5 s. Úspěch resetu i mapování a chyby se zapisují do `session.log`
+(spravovaná instance: `state/mediakiosk/session.log`, běžná instalace: cesta níže).
+Opakovaná instalace pouze aktualizuje kód a závislost `xinput`; nezapisuje
+žádné další Xorg záznamy ani neupravuje systémové `.xinitrc`.
+
+Akceptace na Pi po aktualizaci a restartu:
+
+- S připojenou TV ověř hlavní okno na DSI a vedlejší okno na HDMI.
+- Na DSI vyzkoušej všechny čtyři rohy, střed a tahy po celé ploše;
+  žádný dotyk nesmí zasáhnout HDMI.
+- Odpoj a znovu připoj HDMI, zopakuj dotykový test a zkontroluj log mapování.
+- Restartuj bez TV a ověř stejnou orientaci i úplný rozsah dotyku.
+- Zopakuj instalaci, restartuj a zopakuj test s TV; konfigurace musí přetrvat.
+
+Ruční dvojici příkazů uživatel prakticky ověřil. Automatizovaná integrace
+vyžaduje výše uvedenou fyzickou akceptaci; místní testy ji nenahrazují.
+
+Na cíli doplň balíček `sudo apt-get install xinput` nebo znovu spusť instalátor. V Nastavení → Displeje vyber jméno malého displeje jako **Ovládací displej** a restartuj kiosk. Při automatickém výběru lze dotykový výstup bezpečně určit, pokud kiosk startuje pouze s malým displejem; tuto volbu pak drží i po připojení TV. Při startu s více displeji bez explicitní volby se mapování nemění, s výjimkou výše popsaného ovládacího výstupu `DSI-1-2`. Totéž platí, pokud je nalezeno více dotykových zařízení.
 
 Ověření na zařízení: klepni do všech čtyř rohů a na tlačítka Nastavení/hlasitosti; připoj TV bez stisku TV → a zopakuj test; potom TV odpoj a znovu připoj. Ověř také start s oběma připojenými displeji. Výsledek této fyzické zkoušky není nahrazen automatickými testy.
 

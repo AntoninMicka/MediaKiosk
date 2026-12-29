@@ -7,6 +7,16 @@ import logging
 import re
 from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QTimer
 
+TOUCH_DISPLAY_2 = '11-0041 ili_v3'
+TOUCH_DISPLAY_2_OUTPUT = 'DSI-1-2'
+
+
+def touch_display_2_present(output):
+    # Match the entire device name, not a similarly named pointer or keyboard.
+    return any(re.search(r'(?:^|↳)\s*'+re.escape(TOUCH_DISPLAY_2)+
+                         r'\s+id=\d+\s+\[slave\s+pointer', line)
+               for line in output.splitlines())
+
 
 def direct_touch_ids(output):
     devices = []
@@ -80,6 +90,13 @@ class TouchMapper(QObject):
             QTimer.singleShot(0, self.refresh)
             return
         if action == 'list':
+            if topology[0] == TOUCH_DISPLAY_2_OUTPUT and touch_display_2_present(output):
+                key = (topology, TOUCH_DISPLAY_2)
+                if self.applied != key:
+                    self.pending_key = key
+                    self.start(('calibrate', topology), ['set-prop', TOUCH_DISPLAY_2,
+                               'libinput Calibration Matrix', '1', '0', '0', '0', '1', '0', '0', '0', '1'])
+                return
             devices = direct_touch_ids(output)
             if len(devices) != 1:
                 self.applied = None
@@ -89,6 +106,9 @@ class TouchMapper(QObject):
             if self.applied != key:
                 self.start(('map', topology), ['--map-to-output', devices[0], topology[0]])
                 self.pending_key = key
+        elif action == 'calibrate':
+            logging.getLogger(__name__).info('Dotyk %s: libinput kalibrace resetována', TOUCH_DISPLAY_2)
+            self.start(('map', topology), ['--map-to-output', TOUCH_DISPLAY_2, topology[0]])
         else:
             self.applied = self.pending_key
             self.last_message = None

@@ -195,7 +195,7 @@ xrandr --query
 
 Oba výstupy musí být povolené v režimu rozšířené plochy. Na Waylandu je umístění top-level oken v kompetenci compositoru; `QWindow.setScreen()` je požadavek, nikoliv garance. Kiosk zkouší umístění a při detekci stejného monitoru vrátí obsah zpět. Problém lze řešit pravidly compositoru pro okna `MediaKiosk` a `MediaKiosk – TV`, nebo testem v X11 (`QT_QPA_PLATFORM=xcb /usr/bin/python3 main.py` z existující X11 relace). Plynulost reparentingu webového widgetu ani chování při odpojení HDMI není ověřeno na RPi.
 
-Při ztrátě dotyku po připojení HDMI použij [postup pro dotyk a TV](OPERATIONS.md#dotyk-po-připojení-tv-x11). Pro X11 kiosk obnovuje mapování jednoho přímého dotykového zařízení na zvolený ovládací displej; instalátor doplňuje `xinput`.
+Při ztrátě dotyku po připojení HDMI použij [postup pro dotyk a TV](OPERATIONS.md#dotyk-po-připojení-tv-x11). Pro X11 kiosk obnovuje mapování jednoho přímého dotykového zařízení na zvolený ovládací displej; instalátor doplňuje `xinput`. Pro Touch Display 2 (`11-0041 ili_v3`) na ovládacím `DSI-1-2` se před mapováním automaticky resetuje libinput kalibrace; celá dvojice se obnovuje i po změně HDMI. Není nutná ruční konfigurace po reinstalaci.
 
 ## Webové služby a relace
 

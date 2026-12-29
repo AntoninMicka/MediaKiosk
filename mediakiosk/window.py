@@ -13,7 +13,7 @@ from .hardware import HardwareController
 from .cec import CecController
 from .displays import drm_connectors, output_loss_reason, connector_name
 from .splash import SplashSurface
-from .touch import TouchMapper
+from .touch import TouchMapper, TOUCH_DISPLAY_2_OUTPUT
 from .input import InputManager
 from .smart_home_embedded import SmartHomeDashboard
 from .presentation import PresentationGuard, VirtualPointer
@@ -373,7 +373,8 @@ class MainWindow(QMainWindow):
             self.setGeometry(screen.geometry())
     def show_local(self):
         s=self.local_screen(); self.control_screen=s; self.winId()
-        self.touch_output_known = bool(s and (self.cfg['display'].get('local') or len(QApplication.screens()) == 1))
+        self.touch_output_known = bool(s and (self.cfg['display'].get('local') or len(QApplication.screens()) == 1
+                                             or s.name() == TOUCH_DISPLAY_2_OUTPUT))
         if not self.touch_output_known:
             logging.getLogger(__name__).warning('Dotyk: vyber ovládací displej v Nastavení → Displeje a restartuj kiosk; při startu s více displeji jej nelze bezpečně určit.')
         if s:self.windowHandle().setScreen(s); self.move(s.geometry().topLeft())
