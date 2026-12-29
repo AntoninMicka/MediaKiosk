@@ -184,7 +184,7 @@ Použité mechanismy: [PulseAudio PULSE_SINK](https://www.freedesktop.org/projec
 
 ## Dva displeje
 
-Nastavení → Displeje: vyber malý dotykový displej a TV podle jména výstupu. Volba ovládacího displeje se použije při příštím spuštění; externí výstup při příštím ručním přesunu. Automatický výběr používá primární a jiný dostupný výstup. Při jediném výstupu je TV tlačítko neaktivní.
+Nastavení → Displeje: vyber malý dotykový displej a TV podle jména výstupu. Při zrcadlení na Pi vyber profil **RPi Touch Display 2 + HDMI vedle sebe** a restartuj kiosek/grafickou relaci; vlastní start nastaví rozšířenou plochu ještě před inicializací Qt. Volba ovládacího displeje se použije při příštím spuštění; externí výstup při příštím ručním přesunu. Automatický výběr používá primární a jiný dostupný výstup. Při jediném výstupu je TV tlačítko neaktivní.
 
 ```sh
 # Wayland (pokud compositor poskytuje wlr-output-management)
@@ -379,7 +379,7 @@ na velké obrazovce je pouze plocha obrazu. **← Zpět** obsah vrátí.
 Stanice a EPG se načítají z již naladěného Tvheadendu; vložený libmpv
 přehrává nativní MPEG-TS/HEVC/AAC-LATM bez samostatného okna. Připojení,
 profil a soukromý soubor s přihlášením nastavíš ve stejné kartě nastavení.
-Tlačítka **↻ / ▶ / ■** obnoví seznam, spustí a zastaví stream. TV používá
+V téže kartě lze zaškrtnout **Uložit nové přihlášení** a zadat uživatele/heslo; uloží se do soukromého souboru instance s právy `600`. Tlačítka **↻ / ▶ / ■** obnoví seznam, spustí a zastaví stream. TV používá
 stávající zvuk, master/mute a výstupní okna. Klientské závislosti doplní
 `--with-tv`; Tvheadend a TV HAT se instalují/aktivují jen výslovnými přepínači.
 [Instalace, bezpečná konfigurace a akceptace na Pi](OPERATIONS.md#dvb-t2-přes-tvheadend).

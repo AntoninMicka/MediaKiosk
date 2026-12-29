@@ -220,8 +220,9 @@ Pro Raspberry Pi Touch Display 2 10,1″ je součástí běžného startu profil
 `11-0041 ili_v3` → `DSI-1-2`. Pokud je DSI ovládací displej (v ověřené
 konfiguraci primární), funguje automaticky i při startu s HDMI; není nutná
 ruční volba ani nový konfigurační soubor. Jiná explicitní volba ovládacího
-displeje má nadále přednost. Rozložení a rotaci nadále připravuje moOde:
-DSI 1920 × 1200, `left` (270°), HDMI 1920 × 1080. MediaKiosk je nemění.
+displeje má nadále přednost. Bez zvoleného vlastního profilu rozložení a rotaci připravuje moOde.
+Volitelný profil MediaKiosku popsaný níže nastaví DSI 1920 × 1200,
+`left` (270°), a HDMI 1920 × 1080 napravo.
 
 Vlastní launcher spustí GUI až za původní přípravou výstupů v generovaném
 moOde klientu. Po inicializaci Qt/Xorg pak asynchronně provede v tomto pořadí:
@@ -962,6 +963,20 @@ při aktualizaci nepřidává HAT overlay ani neinstaluje Tvheadend.
 
 ### Nastavení a přihlášení
 
+Přihlášení lze zadat přímo na Pi v **Nastavení → Živá TV**:
+zaškrtni **Uložit nové přihlášení**, zadej uživatele a heslo Tvheadendu a ulož
+nastavení. Pole **Soubor s přihlášením** může zůstat prázdné; při uložení
+nových údajů se automaticky zvolí `INSTANCE/credentials/tvheadend.json`
+(AppSteward). Samostatná instalace používá
+`~/.config/mediakiosk/tvheadend.credentials.json`, případně odpovídající
+`XDG_CONFIG_HOME`. Existující vlastní cesta zůstává podporovaná.
+
+Heslo je při zadávání skryté, nikdy se nenačítá zpět do formuláře a není
+součástí `config.json`. Soukromý soubor se vytvoří atomicky s právy `600`,
+konfigurace obsahuje pouze jeho cestu. Bez zaškrtnutí se přihlášení nemění;
+Zrušit nic nezapisuje. Toto jsou údaje k Tvheadendu, nikoli SSH heslo k Pi.
+Ruční vytvoření souboru popsané níže je jen alternativa.
+
 V **Nastavení → Živá TV** zapni záložku a vyplň backend, profil, timeout,
 počet opakování a případně soubor s přihlášením. Výchozí backend je
 `http://127.0.0.1:9981`, profil `pass`, timeout 8 sekund a nejvýše dvě opakování.
@@ -1027,6 +1042,43 @@ Basic i Digest řeší Qt Network. Přehrávač nedostává hesla ani backend UR
 jediný dočasný loopback stream chráněný náhodnou cestou přeposílá původní
 bajty a má omezené buffery. Žádné streamy se neukládají na disk. Nejde o timeshift; krátký vyrovnávací buffer
 libmpv je omezen na 8 MiB a síťová přenosová vrstva má buffery po 512 KiB.
+
+### Zrcadlení DSI/HDMI a náběh grafické relace
+
+Zrcadlení je rozložení výstupů Xorg. Samotné přesunutí Qt okna na jiný
+`QScreen` nezmění klonované výstupy na rozšířenou plochu.
+V **Nastavení → Displeje → Rozložení při startu** vyber
+**RPi Touch Display 2 + HDMI vedle sebe**. Výběr současně nastaví ovládací
+výstup `DSI-1-2` a externí `HDMI-1`. Ulož a restartuj grafickou relaci
+nebo Pi. Při dalším startu po přípravě Xorg/moOde a před vytvořením
+`QApplication` provede vlastní start MediaKiosku tento profil:
+
+```sh
+xrandr --output DSI-1-2 --mode 1920x1200 --rotate left --primary --pos 0x0 \
+       --output HDMI-1 --mode 1920x1080 --rotate normal --right-of DSI-1-2
+```
+
+Souřadnice HDMI se nevypočítávají ručně; `--right-of` zohlední otočený DSI.
+DSI má po rotaci plochu 1200 × 1920. Bez připojeného HDMI se nastaví pouze
+DSI. Před změnou se ověří připojené výstupy a podporované režimy, po změně
+se rozložení znovu přečte. Pokud už odpovídá, nic se nenastavuje znovu.
+Chybějící DSI, nepodporovaný režim či chyba `xrandr` se zapíše do
+`session.log` a nezastaví aplikaci. Po inicializaci Qt a umístění oken podle stávajícího výběru displejů
+následuje dosavadní mapování dotyku (reset libinput kalibrace a map-to-output
+na DSI). Při připojení HDMI později za provozu se tímto
+profilem rozložení znovu automaticky neprosazuje; pro jeho aplikaci znovu
+spusť kiosk ve stávající relaci.
+
+Výchozí volba **Ponechat rozložení systému** zachovává dosavadní chování.
+Profil se neprovádí ve vývojovém `--windowed` režimu ani pod Waylandem.
+Ukládá se v existující sekci `display` jako `layout: "pi-touch-display-2"`,
+spolu s výběrem výstupů; další instalace jej zachová. Systémové `.xinitrc`
+ani moOde služby se kvůli tomu neupravují. Profil sám nezapíná autostart:
+náběh kiosku dál zajišťuje dosavadní spravovaný moOde klient/launcher.
+
+Po restartu ověř v `DISPLAY=:0 xrandr --query`, že DSI je primární a obdélník
+HDMI leží napravo, nikoli na stejném počátku. Zkontroluj hlavní okno na DSI,
+vedlejší na HDMI, dotyk pouze na DSI a také start bez připojené TV.
 
 ### Ovládání, obraz a zvuk
 

@@ -117,3 +117,41 @@ def parse_events(entries, identifier=None):
                        'title': str(item.get('title') or 'Bez názvu'), 'start': begin, 'stop': stop,
                        'description': str(item.get('description') or item.get('summary') or '')}
     return sorted(events.values(), key=lambda e: e['start'])
+
+
+def default_credentials_path():
+    """Keep secrets with the selected AppSteward instance, or standalone config."""
+    directory = os.environ.get('APP_CREDENTIALS_DIR')
+    if directory:
+        return Path(directory)/'tvheadend.json'
+    instance = os.environ.get('APP_INSTANCE')
+    if instance:
+        return Path(instance)/'credentials/tvheadend.json'
+    from .config import config_path
+    return config_path().parent/'tvheadend.credentials.json'
+
+
+def store_credentials(username, password, path=None):
+    """Explicit settings save only: atomic private file, never values in config.json."""
+    import tempfile
+    path = Path(path or default_credentials_path())
+    if (not path.is_absolute() or not isinstance(username, str) or not username.strip()
+            or not isinstance(password, str) or '\x00' in username or '\x00' in password):
+        raise ValueError('Zadej uživatelské jméno a absolutní cestu soukromého souboru.')
+    temporary = None
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if path.is_symlink() or (path.exists() and (not path.is_file() or path.stat().st_uid != os.getuid())):
+            raise ValueError
+        fd, temporary = tempfile.mkstemp(prefix='.tvheadend-', dir=path.parent)
+        with os.fdopen(fd, 'w', encoding='utf-8') as stream:
+            json.dump({'username':username, 'password':password}, stream, ensure_ascii=False)
+            stream.write('\n')
+        os.chmod(temporary, 0o600)
+        os.replace(temporary, path)
+    except (OSError, ValueError):
+        raise ValueError('Přihlášení nelze uložit; ověř cestu, vlastníka a právo zápisu. Soubor nesmí být symlink.') from None
+    finally:
+        if temporary is not None:
+            Path(temporary).unlink(missing_ok=True)
+    return path

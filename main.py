@@ -15,6 +15,8 @@ def main():
 
     except (OSError,ValueError,KeyError,TypeError) as e:
         print(f'Chyba konfigurace: {e}',file=sys.stderr);return 2
+    from mediakiosk.displays import configure_x11_layout
+    configure_x11_layout(cfg['display'], windowed=opts.windowed)
     from PySide6.QtWidgets import QApplication, QMessageBox
     from PySide6.QtCore import Qt, QCoreApplication
     QCoreApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)

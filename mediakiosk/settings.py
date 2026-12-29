@@ -2,7 +2,7 @@ import json
 from copy import deepcopy
 from PySide6.QtWidgets import (QDialog,QDialogButtonBox,QVBoxLayout,QHBoxLayout,QFormLayout,
     QWidget,QTabWidget,QListWidget,QListWidgetItem,QPushButton,QLineEdit,QCheckBox,QComboBox,
-    QSpinBox,QLabel,QMessageBox,QInputDialog,QApplication,QPlainTextEdit,QFileDialog)
+    QSpinBox,QLabel,QMessageBox,QInputDialog,QApplication,QPlainTextEdit,QFileDialog,QScrollArea)
 from PySide6.QtCore import Qt
 from .config import catalog,new_app,validate
 from .cec import CecController
@@ -31,17 +31,27 @@ class SettingsDialog(QDialog):
         for label,field in [('Název',self.name),('URL',self.url),('Executable',self.executable),('Argumenty (JSON)',self.arguments),('Qt knihovna / popis instalace',self.library),('Instance Smart Home',self.instance),('',self.offline),('Ikona (text/emoji)',self.icon),('',self.enabled),('',self.keep),('',self.external)]: form.addRow(label,field)
         self.fields=right
         self.name.textChanged.connect(self.update_item)
-        live_tv=QWidget(); tabs.addTab(live_tv,'Živá TV'); tv_layout=QVBoxLayout(live_tv)
+        live_tv=QWidget(); tv_scroll=QScrollArea(); tv_scroll.setWidgetResizable(True); tv_scroll.setWidget(live_tv)
+        tabs.addTab(tv_scroll,'Živá TV'); tv_layout=QVBoxLayout(live_tv)
         self.live_tv_enabled=QCheckBox('Zobrazovat záložku Živá TV')
         self.live_tv_enabled.setChecked(cfg.get('liveTV',{}).get('enabled',False))
         tv_layout.addWidget(self.live_tv_enabled)
-        from .tvh_config import settings as tvh_settings
+        from .tvh_config import settings as tvh_settings, default_credentials_path
         tvh = tvh_settings(cfg.get('liveTV',{}).get('tvheadend',{}))
         tv_form = QFormLayout(); tv_layout.addLayout(tv_form)
         self.tvh_url = QLineEdit(tvh['url'])
         self.tvh_profile = QLineEdit(tvh['profile'])
         self.tvh_credentials = QLineEdit(tvh['credentialsFile'])
-        self.tvh_credentials.setPlaceholderText('Soukromý JSON username/password, práva 600')
+        self.tvh_credentials.setPlaceholderText(str(default_credentials_path()))
+        self.tvh_store_credentials=QCheckBox('Uložit nové přihlášení')
+        self.tvh_username=QLineEdit(); self.tvh_password=QLineEdit()
+        self.tvh_password.setEchoMode(QLineEdit.EchoMode.Password)
+        self.tvh_username.setEnabled(False); self.tvh_password.setEnabled(False)
+        self.tvh_store_credentials.toggled.connect(self.tvh_username.setEnabled)
+        self.tvh_store_credentials.toggled.connect(self.tvh_password.setEnabled)
+        tv_form.addRow(self.tvh_store_credentials)
+        tv_form.addRow('Uživatel Tvheadendu',self.tvh_username)
+        tv_form.addRow('Heslo Tvheadendu',self.tvh_password)
         self.tvh_timeout = QSpinBox(); self.tvh_timeout.setRange(2,60); self.tvh_timeout.setValue(tvh['timeout'])
         self.tvh_retries = QSpinBox(); self.tvh_retries.setRange(0,3); self.tvh_retries.setValue(tvh['retries'])
         self.tvh_mpd_host = QLineEdit(tvh['mpdHost'])
@@ -74,8 +84,14 @@ class SettingsDialog(QDialog):
             v=cfg['display'].get(k,'')
             if cb.findData(v)<0: cb.addItem(v+' (odpojeno)',v)
             cb.setCurrentIndex(cb.findData(v))
+        self.display_layout=QComboBox()
+        self.display_layout.addItem('Ponechat rozložení systému','existing')
+        self.display_layout.addItem('RPi Touch Display 2 + HDMI vedle sebe','pi-touch-display-2')
+        self.display_layout.setCurrentIndex(self.display_layout.findData(cfg['display'].get('layout','existing')))
+        self.display_layout.currentIndexChanged.connect(self.choose_display_layout)
+        f.addRow('Rozložení při startu',self.display_layout)
         f.addRow('Ovládací displej',self.local); f.addRow('Externí displej',self.tv)
-        info=QLabel('Volba externího výstupu nikdy sama nepřesune obsah. Na Waylandu umístění oken rozhoduje compositor.'); info.setWordWrap(True); f.addRow(info)
+        info=QLabel('Profil RPi při příštím startu Xorg zruší zrcadlení: DSI-1-2 primární, rotace left; HDMI-1 napravo. Rozložení se použije před startem GUI, potom se namapuje dotyk. Přenos obsahu na TV zůstává ruční. Na Waylandu rozložení řídí compositor.'); info.setWordWrap(True); f.addRow(info)
         hardware=QWidget(); tabs.addTab(hardware,'Enkodér'); f=QFormLayout(hardware)
         h=cfg.get('hardware',{})
         self.encoder_device=QLineEdit(h.get('device','')); self.encoder_device.setPlaceholderText('/dev/input/by-id/… (prázdné = vypnuto)')
@@ -165,7 +181,14 @@ class SettingsDialog(QDialog):
     def remove(self):
         if self.index>=0:
             i=self.index; self.apps.pop(i); self.refresh(i)
+    def choose_display_layout(self, index):
+        if self.display_layout.currentData() != 'pi-touch-display-2':return
+        for combo, name in ((self.local,'DSI-1-2'),(self.tv,'HDMI-1')):
+            if combo.findData(name)<0:combo.addItem(name+' (odpojeno)',name)
+            combo.setCurrentIndex(combo.findData(name))
+
     def done(self,result):
+        self.tvh_password.clear()
         self.cec.stop(); super().done(result)
     def accept(self):
         self.commit(); self.cfg['audio']={'card':self.card.text().strip(),'control':self.control.text().strip(),'maxVolume':self.limit.value(),'pulseSink':self.sink.text().strip(),'playbackDevice':self.pcm.text().strip()}
@@ -173,13 +196,23 @@ class SettingsDialog(QDialog):
         tvh.update(url=self.tvh_url.text().strip(), profile=self.tvh_profile.text().strip(),
                    credentialsFile=self.tvh_credentials.text().strip(), timeout=self.tvh_timeout.value(),
                    retries=self.tvh_retries.value(), mpdHost=self.tvh_mpd_host.text().strip(), mpdPort=self.tvh_mpd_port.value())
+        if self.tvh_store_credentials.isChecked():
+            from .tvh_config import default_credentials_path
+            tvh['credentialsFile']=self.tvh_credentials.text().strip() or str(default_credentials_path())
         self.cfg.setdefault('liveTV',{}).update(enabled=self.live_tv_enabled.isChecked(), tvheadend=tvh)
         self.cfg['drm']={'widevinePath':self.widevine.text().strip()}
-        self.cfg['display']={'local':self.local.currentData(),'external':self.tv.currentData()}
+        self.cfg['display']={**self.cfg['display'],'local':self.local.currentData(),'external':self.tv.currentData(),'layout':self.display_layout.currentData()}
         self.cfg['hardware']={'device':self.encoder_device.text().strip(),'step':self.encoder_step.value(),'relativeCode':self.encoder_axis.value(),'muteCode':self.encoder_mute.value(),'invert':self.encoder_invert.isChecked()}
         self.cfg['cec']={'device':self.cec_device.currentText().strip(),'monitorPower':self.cec_monitor.isChecked()}
         try:
             validate(self.cfg)
             if self.cfg['display']['local'] and self.cfg['display']['local']==self.cfg['display']['external']: raise ValueError('Vyber dva různé displeje.')
         except (ValueError,KeyError,TypeError) as e: QMessageBox.warning(self,'Neplatná konfigurace',str(e)); return
+        if self.tvh_store_credentials.isChecked():
+            from .tvh_config import store_credentials
+            try:
+                store_credentials(self.tvh_username.text(),self.tvh_password.text(),tvh['credentialsFile'])
+            except ValueError as error:
+                QMessageBox.warning(self,'Přihlášení nebylo uloženo',str(error)); return
+            self.tvh_password.clear()
         super().accept()

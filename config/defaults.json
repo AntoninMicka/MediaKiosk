@@ -39,7 +39,8 @@
   },
   "display": {
     "local": "",
-    "external": ""
+    "external": "",
+    "layout": "existing"
   },
   "hardware": {
     "device": "",
