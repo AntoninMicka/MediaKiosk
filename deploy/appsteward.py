@@ -1,6 +1,8 @@
 #!/usr/bin/python3
 """MediaKiosk contract for AppSteward; no service activation or system installation."""
 import argparse
+from ctypes import CDLL
+from ctypes.util import find_library
 import importlib
 import json
 import os
@@ -91,7 +93,32 @@ def manifest(repository, branch='main'):
     }
 
 
-def check():
+def tv_problems(cfg):
+    """Report optional TV readiness without exposing exception/server contents."""
+    problems = []
+    for module, package in (('PySide6.QtNetwork', 'python3-pyside6.qtnetwork'),
+                            ('PySide6.QtOpenGLWidgets', 'python3-pyside6.qtopenglwidgets')):
+        try:
+            importlib.import_module(module)
+        except (ImportError, OSError):
+            problems.append('Živá TV: nelze načíst '+module+'; balíček '+package+' (--with-tv).')
+    library = find_library('mpv')
+    try:
+        if not library:
+            raise OSError
+        CDLL(library)
+    except OSError:
+        problems.append('Živá TV: nelze načíst libmpv2 (--with-tv).')
+    from mediakiosk.tvh_config import settings, credentials
+    try:
+        credentials(settings(cfg.get('liveTV', {}).get('tvheadend', {})))
+    except ValueError:
+        problems.append('Živá TV: soukromý soubor s přihlášením nelze načíst; '
+                        'ověř cestu, vlastníka, práva 600 a JSON username/password.')
+    return problems
+
+
+def check(strict_tv=False):
     """Check candidate code/dependencies without starting Qt or writing user data."""
     from mediakiosk.config import load
     cfg = load()
@@ -101,15 +128,9 @@ def check():
             importlib.import_module(module)
         except (ImportError, OSError) as exc:
             problems.append(f'{module}: {exc}')
-    if cfg.get('liveTV', {}).get('enabled'):
-        try:
-            importlib.import_module('PySide6.QtOpenGLWidgets')
-            from ctypes.util import find_library
-            if not find_library('mpv'): problems.append('Chybí libmpv2 (--with-tv).')
-            from mediakiosk.tvh_config import settings, credentials
-            credentials(settings(cfg['liveTV'].get('tvheadend', {})))
-        except (ImportError, OSError, ValueError):
-            problems.append('Živá TV: chybí závislosti nebo soukromé přihlašovací údaje nejsou dostupné.')
+    optional_tv = tv_problems(cfg) if strict_tv or cfg.get('liveTV', {}).get('enabled') else []
+    if strict_tv:
+        problems.extend(optional_tv)
     required = ('amixer', 'pactl', 'xdotool', 'wmctrl', 'xinput', 'xset')
     missing = [name for name in required if shutil.which(name) is None]
     if missing:
@@ -121,6 +142,10 @@ def check():
         for path in (ROOT / directory).glob('*.py'):
             compile(path.read_bytes(), str(path), 'exec')
     compile((ROOT / 'main.py').read_bytes(), str(ROOT / 'main.py'), 'exec')
+    if optional_tv and not strict_tv:
+        for problem in optional_tv:
+            print('Upozornění: '+problem, file=sys.stderr)
+        print('Živá TV zatím není připravená; ostatní režimy a aktualizace zůstávají dostupné.', file=sys.stderr)
     print('Konfigurace, Python moduly a systémové nástroje: OK. Živé GUI, DRM a hardware neověřeny.')
     return 0
 
@@ -152,7 +177,9 @@ def main(argv=None):
     make_launcher.add_argument('--wrapper', type=Path, required=True)
     make_launcher.add_argument('--instance', type=Path, required=True)
     make_launcher.add_argument('--output', type=Path, required=True)
-    for action in ('check', 'idle', 'catalog','prepare','activate','deactivate','migration-plan'):
+    diagnostics = sub.add_parser('check')
+    diagnostics.add_argument('--tv', action='store_true', help='Vyžadovat připravenost volitelné Živé TV')
+    for action in ('idle', 'catalog','prepare','activate','deactivate','migration-plan'):
         sub.add_parser(action)
     args = parser.parse_args(argv)
     try:
@@ -175,7 +202,7 @@ def main(argv=None):
             from managed import settings
             settings()
         elif args.action == 'check':
-            return check()
+            return check(strict_tv=args.tv)
         elif args.action == 'catalog':
             from mediakiosk.config import catalog
             print(json.dumps(catalog(), ensure_ascii=False, indent=2))

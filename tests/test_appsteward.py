@@ -1,5 +1,6 @@
 """AppSteward contract tests; optional wrapper interoperability uses a local Git source."""
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -110,6 +111,43 @@ class AppStewardTests(unittest.TestCase):
             before = config.read_bytes()
             self.assertEqual(integration.main(['check']), 2)
             self.assertEqual(config.read_bytes(), before)
+
+    def test_optional_tv_dependencies_do_not_block_update_but_strict_check_fails(self):
+        from mediakiosk.config import load
+        cfg=load('/nonexistent/mediakiosk.json');cfg['liveTV']['enabled']=True
+        def imported(name):
+            if name=='PySide6.QtOpenGLWidgets':raise ImportError('private exception text')
+        output=io.StringIO()
+        with patch('mediakiosk.config.load',return_value=cfg), patch.object(integration.importlib,'import_module',side_effect=imported), patch.object(integration,'find_library',return_value=None), patch.object(integration.shutil,'which',return_value='/test/tool'), patch.object(sys,'stderr',output):
+            self.assertEqual(integration.main(['check']),0)
+            self.assertEqual(integration.main(['check','--tv']),2)
+        self.assertIn('python3-pyside6.qtopenglwidgets',output.getvalue())
+        self.assertIn('libmpv2',output.getvalue())
+        self.assertNotIn('private exception text',output.getvalue())
+        self.assertNotIn('soubor s přihlášením',output.getvalue())
+
+    def test_private_tv_credentials_failure_is_separate_and_redacted(self):
+        from mediakiosk.config import load
+        cfg=load('/nonexistent/mediakiosk.json');cfg['liveTV']['enabled']=True
+        with tempfile.TemporaryDirectory() as d:
+            secret=Path(d)/'tvh.json'
+            secret.write_text('{"username":"test","password":"private-test-value"}')
+            secret.chmod(0o644)
+            cfg['liveTV']['tvheadend']['credentialsFile']=str(secret)
+            output=io.StringIO()
+            with patch('mediakiosk.config.load',return_value=cfg), patch.object(integration.importlib,'import_module'), patch.object(integration,'find_library',return_value='libmpv-test'), patch.object(integration,'CDLL'), patch.object(integration.shutil,'which',return_value='/test/tool'), patch.object(sys,'stderr',output):
+                self.assertEqual(integration.check(),0)
+                self.assertEqual(integration.main(['check','--tv']),2)
+            self.assertIn('práva 600',output.getvalue())
+            self.assertNotIn('private-test-value',output.getvalue())
+            self.assertNotIn('qtopenglwidgets',output.getvalue())
+            self.assertEqual(secret.stat().st_mode & 0o777,0o644)
+
+    def test_strict_tv_check_succeeds_when_dependencies_and_credentials_are_ready(self):
+        from mediakiosk.config import load
+        cfg=load('/nonexistent/mediakiosk.json')
+        with patch('mediakiosk.config.load',return_value=cfg), patch.object(integration.importlib,'import_module'), patch.object(integration,'find_library',return_value='libmpv-test'), patch.object(integration,'CDLL'), patch.object(integration.shutil,'which',return_value='/test/tool'):
+            self.assertEqual(integration.main(['check','--tv']),0)
 
     def test_launcher_quotes_paths_preserves_arguments_and_refuses_overwrite(self):
         with tempfile.TemporaryDirectory(prefix='steward kiosk ') as d:

@@ -919,6 +919,24 @@ appsteward --instance "$HOME/apps/mediakiosk" action system-setup -- --with-tv -
 appsteward --instance "$HOME/apps/mediakiosk" action system-setup -- --with-tv
 ```
 
+Pokud máš zapnutou starší záložku Živá TV, chybějící nové TV závislosti
+nesmějí zablokovat aktualizaci ostatních režimů. Běžný instalační `check`
+proto hlásí konkrétní TV problémy jen jako upozornění; základní závislosti,
+konfiguraci a syntaxi nadále vyžaduje. Výslovná kontrola připravenosti TV
+vrací chybu, dokud nejsou její požadavky splněné:
+
+```sh
+# Na zdrojovém počítači, po aktualizaci cíle moode:
+./mediakiosk.sh appsteward --target moode action system-setup -- --with-tv
+./mediakiosk.sh appsteward --target moode action diagnostics -- --tv
+```
+
+Instalace závislostí potřebuje sudo a zastavený kiosk. Chyba přihlášení
+má samostatnou zprávu: balíčky neopraví chybějící/nečitelný soukromý soubor,
+jeho vlastníka či práva. Kontrola samotná přihlašovací údaje nemění ani
+neověřuje spojení s Tvheadendem. Po doplnění závislostí spusť kiosk obvyklým
+postupem; na moOde může být nutný nový start místní zobrazovací relace.
+
 Používají se pouze balíčky repozitáře cílového OS: `libmpv2`,
 `python3-pyside6.qtopenglwidgets`, `python3-pyside6.qtnetwork` a jejich závislosti.
 Při chybějícím balíčku se instalace zastaví s výpisem APT; nepřidává cizí
