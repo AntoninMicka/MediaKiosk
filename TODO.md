@@ -109,3 +109,11 @@ Integrace Android Auto/CarPlay, vlastní streamovací backendy, fork moOde/LIVI,
 - [x] Společné audio směrování/master, asynchronní MPD stop, uvolnění streamu a omezená obnova.
 - [x] Volitelné instalační kroky pro klienta, existující/nový Tvheadend a idempotentní TV HAT overlay se zálohou.
 - [ ] Fyzická akceptace cílového Pi podle [provozního checklistu](OPERATIONS.md#diagnostika-a-akceptace): 1080p50 HEVC/AAC-LATM, A/V sync, DAC/HDMI, MPD přechody, tuner a výpadek signálu, HDMI hotplug a dotyk po reinstalaci/restartu.
+
+
+## Živá TV – hlášení po nasazení
+
+- [ ] Občasný pád při změně kanálu na Pi: získat rozlišení celý proces / stream, přesné stanice a čas + návratový kód/signál/stack ze session.log. Místní test 100 rychlých změn prošel; příčina cílového pádu není potvrzená.
+- [x] Ošetřit opožděné odpovědi starého loadfile a síťového spojení při přepnutí.
+- [x] Read-only porovnání channel/list a channel/grid přes `diagnostics --tv-channels`, bez streamování, ladění či admin práv.
+- [ ] Ověřit konkrétní chybějící stanice / předpokládaný MUX 24 v aktuálním Tvheadendu. Původní scan bez locku není aktuální důkaz.

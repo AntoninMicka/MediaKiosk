@@ -5,6 +5,8 @@ from mediakiosk.config import load
 
 def main():
     import logging
+    import faulthandler
+    faulthandler.enable(all_threads=True)
     logging.basicConfig(level=logging.INFO, format='%(levelname)s %(name)s: %(message)s')
     parser=argparse.ArgumentParser(description='MediaKiosk – etapa 3')
     parser.add_argument('--windowed',action='store_true',help='Vývojový režim bez fullscreen na malém displeji')

@@ -148,6 +148,34 @@ class NetworkTests(QtTest):
                 self.assertTrue(all('not-a-real-password' not in path and 'kiosk-test' not in path for path in calls))
                 client.shutdown()
 
+    def test_read_only_channel_diagnostics_compares_list_and_grid_without_stream(self):
+        from mediakiosk.tv_diagnostics import channel_report
+        def route(r):
+            path=urlsplit(r.path).path
+            if path=='/api/channel/list':r.reply({'entries':[{'key':A,'val':'Stanice A'},{'key':B,'val':'Stanice B'}]})
+            elif path=='/api/channel/grid':r.reply({'entries':[{'uuid':A,'name':'Stanice A','number':1}]})
+            else:self.fail('Unexpected endpoint '+path)
+        with server(route,'basic') as (url,calls),patch.dict(os.environ,{'MEDIAKIOSK_TVH_USERNAME':'kiosk-test','MEDIAKIOSK_TVH_PASSWORD':'not-a-real-password'}):
+            report=channel_report({'url':url,'retries':0},timeout_ms=3000)
+        self.assertEqual(report['only_in_list'],[B])
+        self.assertEqual(report['only_in_grid'],[])
+        self.assertEqual(report['apis']['list']['records'],2)
+        self.assertEqual(report['apis']['grid']['records'],1)
+        self.assertTrue(all('/api/channel/' in path for path in calls))
+        self.assertNotIn('not-a-real-password',json.dumps(report))
+        self.assertNotIn('kiosk-test',json.dumps(report))
+
+    def test_diagnostics_permission_failure_is_unknown_not_empty_multiplex(self):
+        from mediakiosk.tv_diagnostics import channel_report
+        def route(r):
+            if urlsplit(r.path).path=='/api/channel/grid':r.reply({},403)
+            else:r.reply({'entries':[{'key':A,'val':'Stanice A'}]})
+        with server(route) as (url,calls):report=channel_report({'url':url,'retries':0},timeout_ms=3000)
+        self.assertEqual(report['apis']['grid']['status'],'unavailable')
+        self.assertIsNone(report['apis']['grid']['records'])
+        self.assertIsNone(report['only_in_list'])
+        self.assertEqual(report['apis']['list']['records'],1)
+
     def test_cancel_stale_epg_reply(self):
         def route(request):
             identifier=parse_qs(urlsplit(request.path).query)['channel'][0]

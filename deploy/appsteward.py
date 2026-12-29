@@ -178,6 +178,7 @@ def main(argv=None):
     make_launcher.add_argument('--instance', type=Path, required=True)
     make_launcher.add_argument('--output', type=Path, required=True)
     diagnostics = sub.add_parser('check')
+    diagnostics.add_argument('--tv-channels', action='store_true', help='Vypsat seznam stanic z Tvheadendu bez přehrávání nebo ladění')
     diagnostics.add_argument('--tv', action='store_true', help='Vyžadovat připravenost volitelné Živé TV')
     for action in ('idle', 'catalog','prepare','activate','deactivate','migration-plan'):
         sub.add_parser(action)
@@ -202,7 +203,14 @@ def main(argv=None):
             from managed import settings
             settings()
         elif args.action == 'check':
-            return check(strict_tv=args.tv)
+            result=check(strict_tv=args.tv)
+            if args.tv_channels:
+                from mediakiosk.config import load
+                from mediakiosk.tv_diagnostics import channel_report
+                report=channel_report(load().get('liveTV',{}).get('tvheadend',{}))
+                print(json.dumps(report,ensure_ascii=False,indent=2))
+                return 0 if any(api['status']=='ok' for api in report['apis'].values()) else 2
+            return result
         elif args.action == 'catalog':
             from mediakiosk.config import catalog
             print(json.dumps(catalog(), ensure_ascii=False, indent=2))

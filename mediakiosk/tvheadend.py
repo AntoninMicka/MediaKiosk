@@ -187,15 +187,17 @@ class StreamRelay(QObject):
                 socket.abort(); socket.deleteLater(); continue
             self.socket = socket
             socket.setReadBufferSize(8192)
-            socket.readyRead.connect(self.read_request)
-            socket.disconnected.connect(self.disconnected)
+            socket.readyRead.connect(lambda socket=socket:self.read_request(socket))
+            self.socket_disconnected=lambda socket=socket:self.disconnected(socket)
+            socket.disconnected.connect(self.socket_disconnected)
             QTimer.singleShot(5000, socket, lambda: self.reject_if_incomplete(socket))
 
     def reject_if_incomplete(self, socket):
         if self.socket is socket and not self.reply: self.stop()
 
-    def read_request(self):
-        if self.reply: return
+    def read_request(self, socket=None):
+        if socket is not None and socket is not self.socket:return
+        if self.socket is None or self.reply: return
         self.header.extend(bytes(self.socket.readAll()))
         if len(self.header) > 8192: self.stop(); return
         if b'\r\n\r\n' not in self.header: return
@@ -205,13 +207,17 @@ class StreamRelay(QObject):
         self.server.close()
         self.reply = self.client.request('/stream/channel/'+self.identifier,
                                          {'profile': self.client.config['profile']}, streaming=True)
-        self.reply.metaDataChanged.connect(self.pump)
-        self.reply.readyRead.connect(self.pump)
-        self.reply.finished.connect(self.finished)
+        reply=self.reply
+        self.reply_data=lambda reply=reply:self.pump(reply)
+        self.reply_finished=lambda reply=reply:self.finished(reply)
+        reply.metaDataChanged.connect(self.reply_data)
+        reply.readyRead.connect(self.reply_data)
+        reply.finished.connect(self.reply_finished)
         self.pump_timer.start()
         self.pump()
 
-    def pump(self):
+    def pump(self, reply=None):
+        if reply is not None and reply is not self.reply:return
         if not self.reply or not self.socket: return
         status = self.reply.attribute(QNetworkRequest.Attribute.HttpStatusCodeAttribute) or 0
         if not self.headers_sent:
@@ -223,12 +229,14 @@ class StreamRelay(QObject):
         if available > 0 and self.reply.bytesAvailable():
             self.socket.write(self.reply.read(min(available, 65536)))
 
-    def finished(self):
+    def finished(self, reply=None):
+        if reply is not None and reply is not self.reply:return
         if self.reply:
             status = self.reply.attribute(QNetworkRequest.Attribute.HttpStatusCodeAttribute) or -1
             self.fail(status if status != 200 else -1)
 
-    def disconnected(self):
+    def disconnected(self, socket=None):
+        if socket is not None and socket is not self.socket:return
         self.stop()
 
     def fail(self, status):
@@ -239,11 +247,11 @@ class StreamRelay(QObject):
         self.pump_timer.stop(); self.server.close()
         if self.reply:
             reply, self.reply = self.reply, None
-            reply.finished.disconnect(self.finished)
+            reply.finished.disconnect(self.reply_finished)
             reply.abort(); reply.deleteLater()
         if self.socket:
             socket, self.socket = self.socket, None
-            socket.disconnected.disconnect(self.disconnected)
+            socket.disconnected.disconnect(self.socket_disconnected)
             socket.abort(); socket.deleteLater()
         self.header.clear(); self.headers_sent = False
         self.token = ''

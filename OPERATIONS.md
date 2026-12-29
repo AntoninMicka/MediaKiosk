@@ -1144,6 +1144,45 @@ TV logika neprovádí `xrandr` ani `xinput`.
 
 ### Diagnostika a akceptace
 
+Při chybějících stanicích lze bez streamování a bez administrátorských práv
+porovnat oba zdroje kanálů pod stejným účtem, který používá TV režim:
+
+```sh
+./mediakiosk.sh appsteward --target moode action diagnostics -- --tv-channels
+```
+
+Diagnostika vrátí dostupnost a počet záznamů `/api/channel/list` i
+`/api/channel/grid`, viditelné UUID/názvy/čísla stanic a případné rozdíly.
+Při zamítnutém API je výsledek „unavailable“, nikoli tvrzení, že multiplex
+nemá žádné stanice. Nevypisuje heslo, backend URL ani soukromý soubor,
+nevolá stavová/admin API a neotevírá stream nebo tuner.
+
+Pokud chybějící stanice nejsou ani v jednom povoleném seznamu, ověř v
+Tvheadendu naladění příslušného muxu, stav příjmu, namapování jeho služeb na
+kanály a oprávnění účtu MediaKiosk. Původní hardwarové zadání uvádělo MUX 24
+bez locku; jde o historické měření, nikoli aktuálně potvrzenou příčinu.
+MediaKiosk nemá pevný filtr multiplexů ani vlastní ladění.
+
+Při pádu po změně stanice rozlišuj ukončení celého GUI a chybu samotného
+streamu. Supervisor v `state/mediakiosk/session.log` uvádí návratový kód
+procesu, nově i název signálu při násilném ukončení. GUI má zapnutý Python
+faulthandler; při zachytitelném nativním pádu přidá zásobník vláken bez jejich
+lokálních hodnot. Pro určení příčiny dodávej čas pádu, názvy obou stanic a
+příslušný úsek logu. Diagnostika sama zatím neprokazuje chybu kodeku,
+hardwarového dekodéru či výpadek signálu.
+
+Přepínání nyní přiřazuje chybu libmpv ke konkrétnímu `loadfile` požadavku:
+opožděná chyba nahrazeného načítání/stopu nesmí zrušit novou stanici.
+Síťové callbacky jsou navázány na původní socket/reply a ignorují se po
+nahrazení streamu. Zátěžový test lze spustit s generovaným obrazem a tichým
+zvukem:
+
+```sh
+python3 -m tests.tv_playback_smoke --rapid-switches 100 --switch-interval-ms 80
+```
+
+Místní průchod takovým testem nenahrazuje reprodukci pádu na cílovém Pi.
+
 Bez zadávání hesla do argumentu příkazu:
 
 ```sh
@@ -1241,3 +1280,9 @@ audio výstupem. Zároveň kontroluje zachování Qt locale `cs_CZ`, desetinné
 prošel také s `LANG=cs_CZ.UTF-8 LC_ALL=cs_CZ.UTF-8`; nejde o další fyzickou
 akceptaci cílového Pi.
 Úplná navazující sada po opravě locale: **238 testů, OK, 1 vynechaný**.
+
+Ověření přepínání: celá místní sada prošla **244 testy, OK, 1 vynechaný**.
+Syntetický HEVC/AAC-LATM test v Xvfb a českém locale prošel 100 rychlými
+změnami TV/radio streamu po 80 ms. Původní občasný pád na Pi se při místním
+testu nepodařilo reprodukovat ani před úpravou; ochrana proti zastaralým
+událostem a nové logování tedy nejsou důkazem odstranění cílové příčiny.

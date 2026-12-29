@@ -21,8 +21,14 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--xvfb',default='Xvfb')
     parser.add_argument('--qt-bindings-dir',type=Path,help='Optional unpacked PySide6 modules for this test process only')
+    parser.add_argument('--rapid-switches',type=int,default=0,help='Additional rapid TV/radio switches')
+    parser.add_argument('--switch-interval-ms',type=int,default=80)
     parser.add_argument('--output',type=Path,default=Path('/tmp/mediakiosk-tv-smoke'))
     args=parser.parse_args()
+    import faulthandler
+    faulthandler.enable(all_threads=True)
+    if not 0 <= args.rapid_switches <= 500 or not 20 <= args.switch_interval_ms <= 5000:
+        parser.error('Invalid rapid switch count or interval')
     args.output.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='mediakiosk-tv-smoke-') as d:
         work=Path(d)
@@ -79,11 +85,17 @@ def main():
                 service=page.service
                 service.handoff.acquire=lambda callback:callback('')
                 page.activate();local.show()
-                stage=[0];after=[time.monotonic()];began=time.monotonic()
+                stage=[0];after=[time.monotonic()];began=time.monotonic();switches=[0]
+                def finish():
+                    service.deactivate()
+                    assert service.relay.reply is None and not service.wanted
+                    report['stream_released']=True
+                    report['rapid_switches']=switches[0]
+                    app.quit()
                 def advance():
                     try:
                         elapsed=time.monotonic()-after[0]
-                        if time.monotonic()-began>20:raise RuntimeError('Native playback test timed out: '+page.selection.status)
+                        if time.monotonic()-began>20+args.rapid_switches*args.switch_interval_ms/1000:raise RuntimeError('Native playback test timed out: '+page.selection.status)
                         if page.selection.state=='error':raise RuntimeError(page.selection.status)
                         if stage[0]==0 and service.ready and page.selection.channels:
                             page.selection.select(next(i for i,c in enumerate(page.selection.channels) if c['id']==A));stage[0]=1
@@ -103,10 +115,19 @@ def main():
                             page.selection.select(next(i for i,c in enumerate(page.selection.channels) if c['id']==A));stage[0]=4
                         elif stage[0]==4 and page.selection.state=='playing' and service.has_video:
                             report['return_to_video']=True
-                            service.deactivate()
-                            assert service.relay.reply is None and not service.wanted
-                            report['stream_released']=True
-                            app.quit()
+                            if args.rapid_switches:
+                                stage[0]=5;after[0]=time.monotonic()
+                            else:finish()
+                        elif stage[0]==5 and elapsed>=args.switch_interval_ms/1000:
+                            if switches[0]<args.rapid_switches:
+                                target=B if switches[0]%2==0 else A
+                                page.selection.select(next(i for i,c in enumerate(page.selection.channels) if c['id']==target))
+                                switches[0]+=1;after[0]=time.monotonic()
+                            else:
+                                page.selection.select(next(i for i,c in enumerate(page.selection.channels) if c['id']==A))
+                                stage[0]=6
+                        elif stage[0]==6 and page.selection.state=='playing' and service.has_video and service.player.video_frames>=8:
+                            finish()
                     except Exception as exc:
                         report['stage']=stage[0]
                         report['player_properties']={k:v for k,v in service.player.core.properties.items() if k != 'path'} if service.player.core else {}

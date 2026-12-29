@@ -117,7 +117,12 @@ def supervise(arguments, command=None):
                         # Reap any foreground app left behind after a GUI crash.
                         try:os.killpg(process.pid,signal.SIGKILL)
                         except ProcessLookupError:pass
-                        logger.info('GUI skončilo: %s',result); process = None
+                        logger.info('GUI skončilo: %s',result)
+                        if result < 0:
+                            try:name=signal.Signals(-result).name
+                            except ValueError:name='neznámý signál'
+                            logger.error('GUI ukončeno signálem %s (%s).',name,-result)
+                        process = None
                         if result in (0,2):break
                         now = time.monotonic(); failures.append(now)
                         while failures and now-failures[0]>60:failures.popleft()

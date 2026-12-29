@@ -18,6 +18,7 @@ class MpvVideo(QOpenGLWidget):
         self.timeout = 8
         self.core = None
         self.active_url = None
+        self.load_ticket = None
         self.video_frames = 0
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.timer = QTimer(self)
@@ -66,7 +67,7 @@ class MpvVideo(QOpenGLWidget):
     def tick(self):
         if not self.core or self.broken: return
         events = self.core.events()
-        if any(event == 5 and error < 0 for event, error, ticket in events):
+        if self.active_url and any(event == 5 and error < 0 and ticket == self.load_ticket for event, error, ticket in events):
             self.failed.emit('TV: přehrávač odmítl stream.'); return
         if self.active_url and self.core.text('path') == self.active_url:
             position = self.core.number('time-pos')
@@ -81,10 +82,11 @@ class MpvVideo(QOpenGLWidget):
             raise RuntimeError('TV: přehrávač ještě není připraven.')
         self.active_url = url
         self.video_frames = 0
-        self.core.command('loadfile', url, 'replace')
+        self.load_ticket = self.core.command('loadfile', url, 'replace')
 
     def stop(self):
         self.active_url = None
+        self.load_ticket = None
         if self.core: self.core.command('stop')
         self.update()
 
