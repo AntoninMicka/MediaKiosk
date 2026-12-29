@@ -1168,6 +1168,16 @@ v `session.log`. Výstup `check --tv` ověřuje knihovny a soukromé údaje;
 neověřuje vytvoření grafického kontextu. Předávání adres GL funkcí podporuje
 varianty Qt přijímající `bytes`, `QByteArray` i `str`; nepodporované volitelné
 GL funkce vracejí nulový ukazatel, výjimky Pythonu nesmějí překročit C callback.
+Pokud selže už `mpv_create` s nulovým ukazatelem, je nutné odlišit
+numerické locale od chyby OpenGL. Český `LC_NUMERIC` s desetinnou čárkou
+způsobil místně přesně tento návrat; libmpv vyžaduje `LC_NUMERIC=C`.
+MediaKiosk jej proto nastaví po vytvoření `QApplication`, před spuštěním
+pracovních vláken, a ověří ještě přímo před `mpv_create`. Nemění `LANG`,
+`LC_TIME`, `LC_MONETARY` ani `QLocale`, takže jazyk UI a místní formát času
+zůstávají zachované. Neobnovuje původní `LC_NUMERIC` za běhu přehrávače,
+protože libmpv tento požadavek má po celou dobu svého běhu.
+Viz také [Qt embedding a LC_NUMERIC v python-mpv](https://github.com/jaseg/python-mpv#pyqt-embedding).
+
 Podklady: [Qt getProcAddress](https://doc.qt.io/qtforpython-6/PySide6/QtGui/QOpenGLContext.html#getProcAddress)
 a [libmpv OpenGL render API](https://github.com/mpv-player/mpv/blob/master/include/mpv/render_gl.h).
 
@@ -1223,3 +1233,11 @@ Lokální oprava předávání funkcí a detekce DSI režimu prošla 235 testy
 (1 volitelný test vynechán) a nativním syntetickým HEVC/AAC-LATM smoke testem.
 Aplikace opraveného profilu a úplné přehrávání na cílovém Pi po aktualizaci
 zůstávají samostatným akceptačním krokem.
+
+Oprava numerického locale: regresní test reprodukuje české `LC_NUMERIC`
+po inicializaci Qt a ověřuje skutečné vytvoření jádra libmpv s nulovým
+audio výstupem. Zároveň kontroluje zachování Qt locale `cs_CZ`, desetinné
+čárky v Qt, `LC_TIME` a `LC_MONETARY`. Syntetický nativní přehrávací test
+prošel také s `LANG=cs_CZ.UTF-8 LC_ALL=cs_CZ.UTF-8`; nejde o další fyzickou
+akceptaci cílového Pi.
+Úplná navazující sada po opravě locale: **238 testů, OK, 1 vynechaný**.

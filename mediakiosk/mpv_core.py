@@ -4,6 +4,17 @@ Only documented client/render APIs are used. Player messages/URLs are never logg
 """
 import ctypes as C
 from ctypes.util import find_library
+import locale
+import logging
+
+
+def ensure_numeric_locale():
+    """libmpv requires C numeric parsing; Qt can select the user's numeric locale."""
+    previous = locale.setlocale(locale.LC_NUMERIC)
+    if previous != 'C':
+        locale.setlocale(locale.LC_NUMERIC, 'C')
+        logging.getLogger(__name__).info('libmpv: LC_NUMERIC změněno z %s na C.', previous)
+    return previous
 
 
 class RenderParam(C.Structure):
@@ -59,11 +70,13 @@ class MpvCore:
         }
         for name, (restype, argtypes) in definitions.items():
             fn = getattr(self.lib, name); fn.restype = restype; fn.argtypes = argtypes
+        ensure_numeric_locale()
         self.handle = self.lib.mpv_create()
         self.render_context = C.c_void_p()
         self.serial = 0
         self.properties = {}
-        if not self.handle: raise RuntimeError('TV: nelze vytvořit přehrávač.')
+        if not self.handle:
+            raise RuntimeError('TV: mpv_create vrátil NULL při LC_NUMERIC='+locale.setlocale(locale.LC_NUMERIC)+'.')
         try:
             for name, value in {'config': 'no', 'terminal': 'no', 'msg-level': 'all=no',
                                 'vo': 'libmpv' if video else 'null', 'audio-device': audio_device,

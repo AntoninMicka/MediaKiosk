@@ -22,6 +22,9 @@ def main():
     QCoreApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
     from mediakiosk.splash import startup_splash
     app=QApplication(sys.argv[:1]); app.setApplicationName('MediaKiosk'); app.setOrganizationName('MediaKiosk')
+    # Do this after Qt selects the process locale and before starting worker threads.
+    from mediakiosk.mpv_core import ensure_numeric_locale
+    ensure_numeric_locale()
     screens=app.screens(); local=cfg['display'].get('local','')
     screen=next((s for s in screens if s.name()==local),app.primaryScreen())
     splash=startup_splash(screen,opts.windowed) if screen else None
