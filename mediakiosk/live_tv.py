@@ -366,9 +366,9 @@ class TvChannelOverlay(QWidget):
         self.setObjectName('tvChannelOverlay')
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         self.setStyleSheet("""
-            QWidget#tvChannelOverlay {background:rgba(16,20,27,175);}
-            QWidget#tvChannelOverlay QLabel {background:transparent;color:#ffffff;font-size:22px;}
-            QListWidget#tvChannelList {background:transparent;border:0;color:#ffffff;font-size:24px;}
+            QWidget#tvChannelOverlay {background:rgba(16,20,27,220);border:1px solid rgba(255,255,255,110);border-radius:8px;}
+            QWidget#tvChannelOverlay QLabel {background:transparent;border:0;color:#ffffff;font-size:24px;}
+            QListWidget#tvChannelList {background:transparent;border:0;color:#ffffff;font-size:26px;}
             QListWidget#tvChannelList::item {padding:14px;}
             QListWidget#tvChannelList::item:selected {background:rgba(60,112,164,205);color:#ffffff;}
         """)
@@ -419,8 +419,8 @@ class TvProgrammeInfo(QWidget):
         self.setObjectName('tvProgrammeInfo')
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         self.setStyleSheet("""
-            QWidget#tvProgrammeInfo {background:rgba(16,20,27,175);}
-            QWidget#tvProgrammeInfo QLabel {background:transparent;color:#ffffff;font-size:22px;}
+            QWidget#tvProgrammeInfo {background:rgba(16,20,27,220);border:1px solid rgba(255,255,255,110);border-radius:8px;}
+            QWidget#tvProgrammeInfo QLabel {background:transparent;border:0;color:#ffffff;font-size:24px;}
         """)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(18, 14, 18, 14)

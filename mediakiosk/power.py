@@ -1,6 +1,8 @@
 """Explicit system power requests, without shell or interactive password prompts."""
 from PySide6.QtCore import QObject,QProcess,QTimer,Signal
-from PySide6.QtWidgets import QDialog,QVBoxLayout,QPushButton,QLabel,QMessageBox
+import time
+from .cec import CecController
+from PySide6.QtWidgets import QDialog,QVBoxLayout,QPushButton,QLabel,QMessageBox,QGridLayout
 
 
 def power_command(action):
@@ -28,16 +30,50 @@ class PowerController(QObject):
 
 
 class PowerDialog(QDialog):
-    def __init__(self,parent=None):
-        super().__init__(parent); self.setWindowTitle('Napájení'); self.resize(520,360)
+    def __init__(self,parent=None,owner=None):
+        super().__init__(parent); self.owner=owner or parent
+        self.setStyleSheet("QDialog{background:#181b20;color:#e5e9ef;} QLabel{color:#e5e9ef;font-size:24px;} QPushButton{font-size:24px;min-height:60px;}")
+        self.setWindowTitle('Napájení'); self.resize(720,460)
         layout=QVBoxLayout(self); layout.setContentsMargins(20,20,20,20); layout.setSpacing(16)
-        self.status=QLabel('Vyber akci pro tento počítač.'); self.status.setWordWrap(True); layout.addWidget(self.status)
+        self.status=QLabel('Napájení zařízení a displejů.'); self.status.setWordWrap(True); layout.addWidget(self.status)
         self.controller=PowerController(self); self.controller.result.connect(self.result)
         self.buttons=[]
+        self.cec=CecController(self,receive_keys=getattr(self.owner,'cfg',{}).get('cec',{}).get('receiveKeys',False))
+        self.cec.result.connect(self.tv_status)
+        self.cec.completed.connect(self.tv_result)
+        self.cec.busy.connect(self.tv_busy)
+        grid=QGridLayout(); layout.addLayout(grid)
+        self.tv_buttons=[]
+        for column,(text,action) in enumerate([('Zapnout TV','on'),('Vypnout TV','off')]):
+            button=QPushButton(text); button.clicked.connect(lambda checked=False,action=action:self.tv_power(action))
+            button.setEnabled(bool(getattr(self.owner,'cfg',{}).get('cec',{}).get('device')))
+            grid.addWidget(button,0,column); self.tv_buttons.append(button)
+        for column,(text,asleep) in enumerate([('Zapnout Touch displej',False),('Vypnout Touch displej',True)]):
+            button=QPushButton(text); button.clicked.connect(lambda checked=False,asleep=asleep:self.touch_power(asleep))
+            button.setEnabled(getattr(getattr(self.owner,'display_power',None),'path',None) is not None)
+            grid.addWidget(button,1,column)
         for text,action in [('Restartovat zařízení','reboot'),('Vypnout zařízení','poweroff')]:
-            button=QPushButton(text); button.setMinimumHeight(84); button.setStyleSheet('font-size:22px;'); button.clicked.connect(lambda checked=False,action=action:self.choose(action))
-            layout.addWidget(button); self.buttons.append(button)
-        cancel=QPushButton('Zpět'); cancel.setMinimumHeight(72); cancel.setStyleSheet('font-size:22px;'); cancel.clicked.connect(self.reject); layout.addWidget(cancel)
+            button=QPushButton(text); button.setMinimumHeight(72); button.clicked.connect(lambda checked=False,action=action:self.choose(action))
+            grid.addWidget(button,2,len(self.buttons)); self.buttons.append(button)
+        cancel=QPushButton('Zpět'); cancel.setMinimumHeight(72); cancel.setStyleSheet('font-size:24px;'); cancel.clicked.connect(self.reject); layout.addWidget(cancel)
+    def tv_busy(self,busy):
+        for button in self.tv_buttons:button.setEnabled(not busy and bool(getattr(self.owner,'cfg',{}).get('cec',{}).get('device')))
+    def tv_power(self,action):
+        self.status.setText('Odesílám požadavek TV…')
+        self.cec.run(self.owner.cfg.get('cec',{}).get('device',''),action)
+    def tv_status(self,text):
+        if self.cec.running or not text.startswith('cec-ctl:'):
+            self.status.setText(text.splitlines()[0] if text else 'TV neodpověděla.')
+    def tv_result(self,action,output,success):
+        if action=='off':self.status.setText('Požadavek na vypnutí TV odeslán.' if success else 'Vypnutí TV selhalo.')
+    def touch_power(self,asleep):
+        power=self.owner.display_power
+        if power.set_sleep(asleep):
+            if not asleep:power.awake_until=time.monotonic()+power.config.get('idleSeconds',300)
+            self.status.setText('Touch displej je vypnutý.' if asleep else 'Touch displej je zapnutý.')
+        else:self.status.setText('Stav Touch displeje se nepodařilo změnit.')
+    def done(self,result):
+        self.cec.stop(); super().done(result)
     def reject(self):
         if self.controller.proc.state()==QProcess.ProcessState.NotRunning:super().reject()
     def choose(self,action):
@@ -50,7 +86,7 @@ class PowerDialog(QDialog):
         confirm.button(QMessageBox.StandardButton.Yes).setText('Vypnout' if action=='poweroff' else 'Restartovat')
         confirm.button(QMessageBox.StandardButton.No).setText('Zpět')
         for button in confirm.buttons():
-            button.setMinimumSize(180,72); button.setStyleSheet('font-size:22px;')
+            button.setMinimumSize(180,72); button.setStyleSheet('font-size:24px;')
         if confirm.exec()!=QMessageBox.StandardButton.Yes:return
         for button in self.buttons:button.setEnabled(False)
         self.status.setText('Odesílám požadavek…'); self.controller.run(action)

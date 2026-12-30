@@ -29,6 +29,22 @@ class PowerTests(unittest.TestCase):
                 dialog.choose('reboot'); run.assert_called_once_with('reboot')
         finally:dialog.reject(); parent.close()
 
+    def test_display_actions_use_configured_controllers(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        parent=QWidget()
+        parent.cfg={'cec':{'device':'/dev/cec2'}}
+        parent.display_power=SimpleNamespace(path='/test/backlight',set_sleep=Mock(return_value=True),config={'idleSeconds':300})
+        dialog=PowerDialog(parent)
+        try:
+            with patch.object(dialog.cec,'run') as run:
+                dialog.tv_power('on'); run.assert_called_once_with('/dev/cec2','on')
+            dialog.touch_power(True)
+            parent.display_power.set_sleep.assert_called_once_with(True)
+            dialog.touch_power(False)
+            self.assertGreater(parent.display_power.awake_until,0)
+        finally:dialog.reject(); parent.close()
+
     def test_sudoers_grants_only_two_fixed_commands_to_numeric_uid(self):
         spec=importlib.util.spec_from_file_location('setup_power',Path(__file__).resolve().parent.parent/'deploy/setup-power.py')
         module=importlib.util.module_from_spec(spec); spec.loader.exec_module(module)

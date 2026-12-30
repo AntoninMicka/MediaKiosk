@@ -68,7 +68,7 @@ class MainWindow(QMainWindow):
         self.tv=ExternalWindow(self.return_local)
         self.idle_tv=SplashSurface()
         self.tv_menu=QListWidget(self.tv)
-        self.tv_menu.setStyleSheet('background:rgba(20,28,40,220);font-size:26px;padding:20px;')
+        self.tv_menu.setStyleSheet('background:rgba(20,28,40,220);font-size:28px;padding:20px;')
         self.tv_menu.hide()
         self.tv_menu.itemActivated.connect(lambda item:self.activate_tv_app())
         self.tv_session=TvSession(self)
@@ -111,7 +111,7 @@ class MainWindow(QMainWindow):
         for screen in QApplication.screens():self.watch_screen(screen)
         self.apply_apps()
         QApplication.instance().screenAdded.connect(self.screens_changed); QApplication.instance().screenRemoved.connect(self.screen_removed)
-        self.setStyleSheet('''QMainWindow,QWidget{background:#181b20;color:#e5e9ef;font-size:15px;} QPushButton{background:#303742;border:1px solid #49515d;border-radius:5px;padding:6px;min-height:30px;} QPushButton:checked{background:#33577c;} QPushButton:disabled{color:#777;background:#24272c;} QLineEdit,QComboBox,QSpinBox,QListWidget{background:#222832;border:1px solid #49515d;padding:4px;} QSlider::groove:vertical{background:#353e49;width:10px;border-radius:5px;} QSlider::handle:vertical{background:#89b7e5;height:22px;margin:0 -7px;border-radius:7px;}''')
+        self.setStyleSheet('''QMainWindow,QWidget{background:#181b20;color:#e5e9ef;font-size:17px;} QPushButton{background:#303742;border:1px solid #49515d;border-radius:5px;padding:6px;min-height:30px;} QPushButton:checked{background:#33577c;} QPushButton:disabled{color:#777;background:#24272c;} QLineEdit,QComboBox,QSpinBox,QListWidget{background:#222832;border:1px solid #49515d;padding:4px;} QSlider::groove:vertical{background:#353e49;width:10px;border-radius:5px;} QSlider::handle:vertical{background:#89b7e5;height:22px;margin:0 -7px;border-radius:7px;}''')
         self.remote_input=RemoteInputRouter(self,self.remote_action,cfg.get("remoteInput",{}),self.remote_navigation)
         self.cec_input=CecInput(cfg.get("cec",{}),self)
         self.cec_input.key.connect(self.remote_input.inject)
@@ -132,6 +132,8 @@ class MainWindow(QMainWindow):
         self.tv_menu_ids=[id for id,spec in self.apps.specs.items() if spec.get('allowExternalDisplay',False)]
         self.tv_menu.clear()
         self.tv_menu.addItems([self.apps.specs[id]['name'] for id in self.tv_menu_ids])
+        self.tv_menu_ids.append(None)
+        self.tv_menu.addItem('⏻ Vypnout')
         if self.tv_menu_ids:self.tv_menu.setCurrentRow(self.tv_menu_ids.index(self.selected) if self.selected in self.tv_menu_ids else 0)
         if not self.external:
             self.idle_tv.hide()
@@ -145,6 +147,10 @@ class MainWindow(QMainWindow):
         if row<0:return
         id=self.tv_menu_ids[row]
         self.tv_menu.hide()
+        if id is None:
+            self.power_menu(on_tv=True)
+            if not self.external:self.tv.hide(); self.update_idle_tv()
+            return
         if id!=self.selected:
             if self.external:self.return_local()
             self.select(id)
@@ -565,9 +571,14 @@ class MainWindow(QMainWindow):
             self.fallback_local(reason or 'Změnila se identita TV.'); return
         if screen.geometry().intersects(self.screen().geometry()):
             self.fallback_local('Výstupy se překrývají; použij rozšířenou plochu.')
-    def power_menu(self):
+    def power_menu(self, checked=False, on_tv=False):
         from .power import PowerDialog
-        self.remote.reset(); PowerDialog(self).exec()
+        self.remote.reset(); self.cec_timer.stop(); self.cec_context=None
+        dialog=PowerDialog(self.tv if on_tv else self, owner=self)
+        try:dialog.exec()
+        finally:
+            dialog.deleteLater()
+            self.cec_timer.start()
     def tv_remote(self):
         from .tv_remote import TvRemoteDialog
         self.remote.reset(); self.cec_timer.stop(); self.cec_context=None
