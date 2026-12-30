@@ -395,6 +395,10 @@ class MainWindow(QMainWindow):
             specs.append({'id':tv_id,'name':'Živá TV','icon':'▣','type':'livetv',
                           'enabled':True,'keepAlive':True,'allowExternalDisplay':True,
                           'tvheadend':self.cfg.get('liveTV',{}).get('tvheadend',{}), 'audio':dict(self.cfg['audio'])})
+        default_id=next((a['id'] for a in specs if a['enabled']),None)
+        # Stable ordering keeps the configured order within optional applications.
+        specs.sort(key=lambda a:0 if a['type']=='logo' else 1 if a['type']=='livetv' else
+                   3 if a.get('integration')=='smart-home' else 2)
         self.apps.configure(specs)
         while self.bar_layout.count():
             item=self.bar_layout.takeAt(0)
@@ -404,7 +408,7 @@ class MainWindow(QMainWindow):
             b=QPushButton(f"{spec.get('icon','◎')} {spec['name']}"); b.setCheckable(True); b.setMinimumWidth(90); b.setSizePolicy(QSizePolicy.Policy.Minimum,QSizePolicy.Policy.Expanding)
             b.clicked.connect(lambda checked=False,id=id:self.select(id)); self.bar_layout.addWidget(b); self.buttons[id]=b
         self.bar_layout.addStretch()
-        id=old if old in self.apps.specs else next(iter(self.apps.specs),None)
+        id=old if old in self.apps.specs else default_id
         self.selected=None
         if id is not None:
             if was_external and not self.apps.specs[id]['allowExternalDisplay']:
