@@ -594,7 +594,7 @@ class MainWindow(QMainWindow):
         drm_changed = self.cfg.get('drm', {}) != dlg.cfg.get('drm', {})
         routing_changed = any(self.cfg['audio'].get(k, '') != dlg.cfg['audio'].get(k, '') for k in ('card','pulseSink','playbackDevice'))
         self.remote_input.configure(dlg.cfg.get("remoteInput",{}))
-        self.display_power.configure(dlg.cfg.get('display',{}).get('power',{}))
+        self.display_power.configure(dlg.cfg.get('display',{}).get('power',{}),dlg.cfg.get('display',{}).get('local',''))
         self.cec.receive_keys=dlg.cfg.get('cec',{}).get('receiveKeys',False)
         self.cec_input.configure(dlg.cfg.get('cec',{}))
         self.cfg=dlg.cfg; self.audio.configure(self.cfg['audio']); self.hardware.configure(self.cfg.get('hardware',{})); self.apply_apps()

@@ -73,18 +73,30 @@ class DisplayPower(QObject):
         self.button.errorOccurred.connect(self.button_error)
         self.configure(config)
 
-    def configure(self, config):
+    def configure(self, config, control_output=None):
         self.stop();validate_settings(config)
+        self.error=''
+        if control_output is None:
+            control_output=getattr(self.parent(),'cfg',{}).get('display',{}).get('local','')
+        config=dict(config)
+        if not config.get('backlight') and control_output.startswith('DSI'):
+            candidates=sorted(Path('/sys/class/backlight').glob('*/bl_power'))
+            if len(candidates)==1:config['backlight']=str(candidates[0])
+            else:self.error='Podsvit Touch displeje nelze jednoznačně určit. Nastav jej v Nastavení → Displeje.'
         self.config=dict(config);self.stopped=False
-        if not config.get('backlight'):return
+        if not config.get('backlight'):
+            if not self.error:self.error='Není nastaven podsvit Touch displeje. Použij system-setup --display-power.'
+            return
         if QApplication.platformName() != 'xcb':
-            LOG.warning('Podsvit: řízení je dostupné pouze v Xorg.');return
+            self.error='Řízení podsvitu je dostupné pouze v Xorg.'
+            LOG.warning(self.error);return
         try:
             self.path=Path(config['backlight'])
             self.original=int(self.path.read_text().strip())
             if not os.access(self.path,os.W_OK):raise OSError('Chybí oprávnění zápisu podsvitu; spusť system-setup --display-power.')
             self.asleep=self.original != 0
         except (OSError,ValueError) as error:
+            self.error=str(error)
             LOG.warning('Podsvit není dostupný: %s',error);self.path=None;return
         try:self.idle=X11Idle();self.previous_idle=self.idle.milliseconds()
         except OSError as error:LOG.warning('Automatické uspávání není dostupné: %s',error)
@@ -102,6 +114,7 @@ class DisplayPower(QObject):
         if self.path is None:return False
         try:self.path.write_text('4\n' if asleep else '0\n')
         except OSError as error:
+            self.error=str(error)
             LOG.warning('Podsvit: změna stavu selhala: %s',error);return False
         self.asleep=asleep
         if not asleep and self.idle:

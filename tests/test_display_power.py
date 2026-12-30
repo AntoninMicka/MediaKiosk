@@ -65,6 +65,27 @@ class DisplayPowerTests(unittest.TestCase):
             self.assertEqual(control.button.state(),control.button.ProcessState.NotRunning)
             control.stop()
 
+    def test_unconfigured_dsi_discovers_single_backlight(self):
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d)/'bl_power';path.write_text('0')
+            with patch('mediakiosk.display_power.QApplication.platformName',return_value='xcb'),patch('mediakiosk.display_power.Path.glob',return_value=[path]),patch('mediakiosk.display_power.X11Idle',return_value=Mock()):
+                control=DisplayPower({})
+                try:
+                    control.configure({},'DSI-1-2')
+                    self.assertEqual(control.path,path)
+                    self.assertTrue(control.set_sleep(True))
+                    self.assertEqual(path.read_text(),'4\n')
+                finally:control.stop()
+
+    def test_ambiguous_backlights_are_not_selected(self):
+        with patch('mediakiosk.display_power.Path.glob',return_value=[Path('/one'),Path('/two')]):
+            control=DisplayPower({})
+            try:
+                control.configure({},'DSI-1-2')
+                self.assertIsNone(control.path)
+                self.assertIn('jednoznačně',control.error)
+            finally:control.stop()
+
     def test_config_and_rules_reject_paths_and_injection(self):
         for path in ['/tmp/bl_power','/sys/class/backlight/../bl_power','/sys/class/backlight/a/bl_power/extra']:
             with self.assertRaises(ValueError):validate_settings({'backlight':path})

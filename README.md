@@ -198,6 +198,12 @@ Nastavení → Displeje: vyber malý dotykový displej a TV podle jména výstup
 `./mediakiosk.sh appsteward --target moode action system-setup -- --display-power`
 a obnov grafickou relaci nebo restartuj Pi kvůli nové skupině. Malý displej pak
 zhasne po 5 minutách nečinnosti, TV při přenosu obsahu zůstane vzhůru.
+Nabídka Napájení na obou obrazovkách zavře dialog po zapnutí/vypnutí TV nebo
+úspěšné změně podsvitu. Ověření probuzení TV pokračuje na pozadí.
+Při prázdné cestě podsvitu a zvoleném DSI displeji aplikace použije jediný nalezený
+podsvit; více zařízení vyžaduje ruční výběr. Chybějící oprávnění nabídka vysvětlí,
+jejich příprava nadále vyžaduje výše uvedený systémový krok.
+
 Krátký stisk fyzického PWR (<1,5 s) přepíná jen podsvit malého displeje;
 dotyk/klávesnice ho také probudí. Čas a PWR lze změnit v **Nastavení → Displeje**.
 Nejde o vypnutí XRandR výstupu: okna, rotace a dotyk zůstávají na svém místě.

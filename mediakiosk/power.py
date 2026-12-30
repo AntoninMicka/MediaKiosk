@@ -38,7 +38,8 @@ class PowerDialog(QDialog):
         self.status=QLabel('Napájení zařízení a displejů.'); self.status.setWordWrap(True); layout.addWidget(self.status)
         self.controller=PowerController(self); self.controller.result.connect(self.result)
         self.buttons=[]
-        self.cec=CecController(self,receive_keys=getattr(self.owner,'cfg',{}).get('cec',{}).get('receiveKeys',False))
+        self.finished_menu=False
+        self.cec=CecController(self.owner,receive_keys=getattr(self.owner,'cfg',{}).get('cec',{}).get('receiveKeys',False))
         self.cec.result.connect(self.tv_status)
         self.cec.completed.connect(self.tv_result)
         self.cec.busy.connect(self.tv_busy)
@@ -50,7 +51,7 @@ class PowerDialog(QDialog):
             grid.addWidget(button,0,column); self.tv_buttons.append(button)
         for column,(text,asleep) in enumerate([('Zapnout Touch displej',False),('Vypnout Touch displej',True)]):
             button=QPushButton(text); button.clicked.connect(lambda checked=False,asleep=asleep:self.touch_power(asleep))
-            button.setEnabled(getattr(getattr(self.owner,'display_power',None),'path',None) is not None)
+            button.setEnabled(getattr(self.owner,'display_power',None) is not None)
             grid.addWidget(button,1,column)
         for text,action in [('Restartovat zařízení','reboot'),('Vypnout zařízení','poweroff')]:
             button=QPushButton(text); button.setMinimumHeight(72); button.clicked.connect(lambda checked=False,action=action:self.choose(action))
@@ -61,6 +62,7 @@ class PowerDialog(QDialog):
     def tv_power(self,action):
         self.status.setText('Odesílám požadavek TV…')
         self.cec.run(self.owner.cfg.get('cec',{}).get('device',''),action)
+        if self.cec.running:self.accept()
     def tv_status(self,text):
         if self.cec.running or not text.startswith('cec-ctl:'):
             self.status.setText(text.splitlines()[0] if text else 'TV neodpověděla.')
@@ -70,10 +72,24 @@ class PowerDialog(QDialog):
         power=self.owner.display_power
         if power.set_sleep(asleep):
             if not asleep:power.awake_until=time.monotonic()+power.config.get('idleSeconds',300)
-            self.status.setText('Touch displej je vypnutý.' if asleep else 'Touch displej je zapnutý.')
-        else:self.status.setText('Stav Touch displeje se nepodařilo změnit.')
+            self.accept()
+        else:self.status.setText('Touch displej nelze ovládat: '+getattr(power,'error','')+'\nOprávnění připraví system-setup --display-power; poté obnov grafickou relaci.')
     def done(self,result):
-        self.cec.stop(); super().done(result)
+        if self.finished_menu:return
+        self.finished_menu=True
+        self.cec.result.disconnect(self.tv_status)
+        self.cec.completed.disconnect(self.tv_result)
+        self.cec.busy.disconnect(self.tv_busy)
+        if self.cec.running:
+            # Keep the wake verification alive after the modal menu closes.
+            if hasattr(self.owner,'statusBar'):
+                status=self.owner.statusBar()
+                self.cec.result.connect(lambda text:status.showMessage(text.splitlines()[0] if text else '',15000))
+            controller=self.cec
+            self.cec.completed.connect(lambda *_:controller.deleteLater())
+        else:
+            self.cec.stop(); self.cec.deleteLater()
+        super().done(result)
     def reject(self):
         if self.controller.proc.state()==QProcess.ProcessState.NotRunning:super().reject()
     def choose(self,action):

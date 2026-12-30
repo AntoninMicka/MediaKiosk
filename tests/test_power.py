@@ -39,11 +39,37 @@ class PowerTests(unittest.TestCase):
         try:
             with patch.object(dialog.cec,'run') as run:
                 dialog.tv_power('on'); run.assert_called_once_with('/dev/cec2','on')
-            dialog.touch_power(True)
+            with patch.object(dialog,'accept') as close:
+                dialog.touch_power(True);close.assert_called_once()
             parent.display_power.set_sleep.assert_called_once_with(True)
-            dialog.touch_power(False)
+            with patch.object(dialog,'accept') as close:
+                dialog.touch_power(False);close.assert_called_once()
             self.assertGreater(parent.display_power.awake_until,0)
         finally:dialog.reject(); parent.close()
+
+    def test_tv_closes_menu_without_stopping_pending_cec(self):
+        parent=QWidget();parent.cfg={'cec':{'device':'/dev/cec2'}}
+        dialog=PowerDialog(parent)
+        controller=dialog.cec
+        try:
+            def run(*args):controller.running=True
+            with patch.object(controller,'run',side_effect=run),patch.object(controller,'stop') as stop:
+                dialog.tv_power('on')
+                self.assertTrue(dialog.finished_menu)
+                stop.assert_not_called()
+                controller.completed.emit('on','TV potvrdila zapnutý stav.',True)
+        finally:controller.running=False;controller.stop();parent.close()
+
+    def test_touch_failure_is_explained_and_keeps_menu_open(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        parent=QWidget();parent.display_power=SimpleNamespace(path=None,set_sleep=Mock(return_value=False),error='Chybí oprávnění')
+        dialog=PowerDialog(parent)
+        try:
+            with patch.object(dialog,'accept') as close:
+                dialog.touch_power(True);close.assert_not_called()
+            self.assertIn('Chybí oprávnění',dialog.status.text())
+        finally:dialog.reject();parent.close()
 
     def test_sudoers_grants_only_two_fixed_commands_to_numeric_uid(self):
         spec=importlib.util.spec_from_file_location('setup_power',Path(__file__).resolve().parent.parent/'deploy/setup-power.py')
