@@ -30,7 +30,7 @@ class SplashSurface(QWidget):
             self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
     def paintEvent(self,event):
         painter=QPainter(self)
-        paint_splash(painter,QRectF(self.rect()),'Připraveno k přehrávání')
+        paint_splash(painter,QRectF(self.rect()),getattr(self,'message','Připraveno k přehrávání'))
         painter.end()
 
 

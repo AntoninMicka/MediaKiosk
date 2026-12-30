@@ -39,6 +39,16 @@ class ControlOverlayTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):cls.app=QApplication.instance() or QApplication([])
 
+    def test_tv_menu_activation_reuses_current_application(self):
+        window=self.make_window()
+        original=window.current
+        window.tv_menu_ids=[window.selected]
+        window.tv_menu.addItem('Video');window.tv_menu.setCurrentRow(0)
+        with patch.object(window,'toggle_display') as transfer:
+            window.activate_tv_app()
+        transfer.assert_called_once()
+        self.assertIs(window.current,original)
+
     def make_window(self,live=False):
         tv=new_app();tv.update(id='video',name='Video')
         dashboard=embedded_app('/test/library.so','/test/instance');dashboard['id']='dashboard'

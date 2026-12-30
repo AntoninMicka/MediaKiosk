@@ -99,6 +99,7 @@ class RemoteInputRouter(QObject):
                 'last_action': self.last_action}
 
     def eventFilter(self, watched, event):
+        if getattr(self,"tv_forwarding",False):return False
         kind = event.type()
         if kind == QEvent.Type.ChildAdded:
             # Defer enumeration until new widgets have finished construction.
@@ -122,9 +123,17 @@ class RemoteInputRouter(QObject):
             consumed = key in held
             if not event.isAutoRepeat():
                 held.discard(key)
-            return consumed and action not in NATIVE
+            return consumed and (action not in NATIVE or (injected is None and hasattr(self.owner,"tv_remote_key")))
         if event.modifiers() & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier | Qt.KeyboardModifier.MetaModifier | Qt.KeyboardModifier.ShiftModifier):
             return False
+        tv_dispatch=getattr(self.owner,'tv_remote_key',None)
+        if injected is None and action and tv_dispatch:
+            if kind == QEvent.Type.KeyPress:
+                if (key in held or event.isAutoRepeat()) and action not in ('up','down','left','right'):return True
+                held.add(key)
+                self.last_action=action
+                tv_dispatch(action)
+            return True
         focus = QApplication.focusWidget()
         if focus and focus.testAttribute(Qt.WidgetAttribute.WA_InputMethodEnabled):
             return False

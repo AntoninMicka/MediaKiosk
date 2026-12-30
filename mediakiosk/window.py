@@ -3,13 +3,14 @@ import os
 import logging
 from PySide6.QtCore import Qt,QTimer,QSignalBlocker
 from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QGridLayout,QVBoxLayout,QHBoxLayout,
-    QStackedWidget,QLabel,QPushButton,QSlider,QScrollArea,QMessageBox,QDialog,QSizePolicy,QFrame)
+    QStackedWidget,QLabel,QPushButton,QSlider,QScrollArea,QMessageBox,QDialog,QSizePolicy,QFrame,QListWidget)
 from .browser import ApplicationManager
 from .live_tv import LiveTvPage, LiveTvControls
 from .audio import AudioManager
 from .settings import SettingsDialog
 from .config import save
 from .hardware import HardwareController
+from .tv_session import TvSession
 from .cec import CecController
 from .cec_input import CecInput
 from .displays import drm_connectors, output_loss_reason, connector_name
@@ -66,6 +67,14 @@ class MainWindow(QMainWindow):
         self.apps=ApplicationManager(self.parking,data_dir)
         self.tv=ExternalWindow(self.return_local)
         self.idle_tv=SplashSurface()
+        self.tv_menu=QListWidget(self.tv)
+        self.tv_menu.setStyleSheet('background:rgba(20,28,40,220);font-size:26px;padding:20px;')
+        self.tv_menu.hide()
+        self.tv_menu.itemActivated.connect(lambda item:self.activate_tv_app())
+        self.tv_session=TvSession(self)
+        self.tv_session.ready.connect(self.move_to_tv)
+        self.tv_session.status.connect(lambda text:self.statusBar().showMessage(text))
+        self.tv_session.warning.connect(self.tv_idle_warning)
         # Right column (master volume) remains native and permanently visible.
         vp=QWidget(); vp.setFixedWidth(80); vl=QVBoxLayout(vp); vl.setContentsMargins(4,6,4,6)
         title=QLabel('MASTER'); title.setAlignment(Qt.AlignmentFlag.AlignCenter); vl.addWidget(title)
@@ -106,6 +115,73 @@ class MainWindow(QMainWindow):
         self.remote_input=RemoteInputRouter(self,self.remote_action,cfg.get("remoteInput",{}),self.remote_navigation)
         self.cec_input=CecInput(cfg.get("cec",{}),self)
         self.cec_input.key.connect(self.remote_input.inject)
+    def tv_idle_warning(self, visible):
+        self.idle_tv.message = ('TV se za 5 minut uspí. Vyber aplikaci ovladačem.'
+                                if visible else 'Připraveno k přehrávání')
+        self.idle_tv.update()
+        if visible:self.statusBar().showMessage(self.idle_tv.message)
+        else:self.statusBar().clearMessage()
+
+    def show_tv_menu(self):
+        screen=self.external_screen()
+        if screen is None:return
+        self.tv_menu_ids=[id for id,spec in self.apps.specs.items() if spec.get('allowExternalDisplay',False)]
+        self.tv_menu.clear()
+        self.tv_menu.addItems([self.apps.specs[id]['name'] for id in self.tv_menu_ids])
+        if self.tv_menu_ids:self.tv_menu.setCurrentRow(self.tv_menu_ids.index(self.selected) if self.selected in self.tv_menu_ids else 0)
+        if not self.external:
+            self.idle_tv.hide()
+            self.tv.winId(); self.tv.windowHandle().setScreen(screen)
+            self.tv.setGeometry(screen.geometry()); self.tv.showFullScreen()
+        self.tv_menu.setGeometry(30,30,min(600,screen.geometry().width()-60),screen.geometry().height()-60)
+        self.tv_menu.show(); self.tv_menu.raise_()
+
+    def activate_tv_app(self):
+        row=self.tv_menu.currentRow()
+        if row<0:return
+        id=self.tv_menu_ids[row]
+        self.tv_menu.hide()
+        if id!=self.selected:
+            if self.external:self.return_local()
+            self.select(id)
+        if not self.external:self.toggle_display()
+
+    def tv_remote_key(self, action):
+        if action=='home':self.show_tv_menu(); return True
+        if self.tv_menu.isVisible():
+            if action in ('up','down','left','right') and self.tv_menu.count():
+                delta=-1 if action in ('up','left') else 1
+                self.tv_menu.setCurrentRow((self.tv_menu.currentRow()+delta)%self.tv_menu.count())
+            elif action=='activate':self.activate_tv_app()
+            elif action=='back':
+                self.tv_menu.hide()
+                if not self.external:self.tv.hide(); self.update_idle_tv()
+            return True
+        if not self.external:
+            self.show_tv_menu(); return True
+        if action in ('up','down','left','right','activate'):
+            if isinstance(self.current,LiveTvPage):self.current.remote_navigation(action)
+            elif action in ('left','right'):self.step_volume(-5 if action=='left' else 5)
+            else:
+                from PySide6.QtGui import QKeyEvent
+                from PySide6.QtCore import QEvent
+                target=self.tv.focusWidget() or getattr(self.current,'view',self.current)
+                key={'up':Qt.Key.Key_Up,'down':Qt.Key.Key_Down,'activate':Qt.Key.Key_Return}[action]
+                self.remote_input.tv_forwarding=True
+                try:
+                    for kind in (QEvent.Type.KeyPress,QEvent.Type.KeyRelease):
+                        QApplication.sendEvent(target,QKeyEvent(kind,key,Qt.KeyboardModifier.NoModifier))
+                finally:self.remote_input.tv_forwarding=False
+        elif action=='back':
+            if isinstance(self.current,LiveTvPage):self.current.show_controls(False)
+            elif hasattr(self.current,'view'):self.current.view.back()
+        elif action=='context_menu':self.show_tv_menu()
+        else:
+            control=self.control_app; self.control_app=None
+            try:self.remote_action(action)
+            finally:self.control_app=control
+        return True
+
     def remote_navigation(self,action):
         focus=QApplication.focusWidget()
         if focus is None:return False
@@ -402,8 +478,15 @@ class MainWindow(QMainWindow):
     def toggle_display(self):
         if self.external:self.return_local();return
         if self.current is None or not self.current.spec['allowExternalDisplay']:return
+        self.transfer_selected=self.selected
+        self.tv_session.request(self.cfg.get('cec',{}))
+    def move_to_tv(self):
+        if self.shutting or self.external or self.current is None or not self.current.spec['allowExternalDisplay']:return
+        if self.selected!=self.transfer_selected:return
         s=self.external_screen()
-        if s is None:return
+        if s is None:
+            self.statusBar().showMessage('TV výstup není dostupný.'); return
+        self.tv_session.cancel_idle()
         evidence=drm_connectors(); entry=(evidence or {}).get(connector_name(s.name()))
         if entry and entry['status']=='disconnected':
             QMessageBox.information(self,'Výstup','Vybraný fyzický výstup je odpojen.'); return
@@ -425,9 +508,10 @@ class MainWindow(QMainWindow):
         self.output_epoch+=1
         self.external=False; self.output_screen=None; self.output_identity=None; self.output_baseline={}
         self.place_content(); self.tv.hide(); self.check_buttons(); self.update_switch()
+        if not self.shutting:self.tv_session.idle(self.cfg.get('cec',{}))
     def update_idle_tv(self):
         screen=self.external_screen() if self.isVisible() and not self.shutting else None
-        if self.external or screen is None:
+        if self.external or screen is None or self.tv_menu.isVisible():
             self.idle_tv.hide(); return
         if screen.geometry().intersects(self.screen().geometry()):
             self.idle_tv.hide(); return
@@ -504,6 +588,7 @@ class MainWindow(QMainWindow):
     def closeEvent(self,event):
         if self.shutting:event.accept(); return
         self.shutting=True
+        self.tv_session.stop()
         self.cec_input.stop()
         self.remote_input.stop()
         self.display_power.stop()

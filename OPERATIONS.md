@@ -1488,3 +1488,27 @@ modální dialog otevřený během stisku OK a zachování DOBE profilu. ABI vel
 a čísla ioctl se porovnala s programem přeloženým proti místním linuxovým
 hlavičkám. Skutečné CEC ioctl na fyzickém adaptéru, TV a její předávaná tlačítka
 tím ověřeny nejsou; na Pi nebyly provedeny vzdálené změny.
+
+### DOBE: vlastní nabídka velké obrazovky a automatické napájení TV
+
+DOBE nyní ovládá velkou obrazovku. Home (○ / Backspace) otevře průhlednou
+nabídku aplikací povolených pro TV (`allowExternalDisplay`). Šipky vybírají,
+OK spustí výběr na TV a Zpět nabídku zavře. Pokud na TV není obsah, první
+stisk otevře nabídku. Používá se stejná instance aplikace a její stav jako
+na malém displeji. Domácnost může dál sloužit jako místní ovládací aplikace
+pomocí `canOverlayRemote`; zařazení do TV nabídky určuje její povolení TV.
+
+Přesun tlačítkem TV i výběrem přes DOBE při nastaveném CEC adaptéru ověří
+stav TV, při standby ji probudí s ověřením, oznámí HDMI kiosku jako aktivní
+zdroj a pak přesune obsah. Chyba nechá obsah na malém displeji a zobrazí stav
+v dolní stavové liště. Bez nastaveného CEC adaptéru zůstává ruční přesun.
+
+Návrat obsahu na malý displej spustí čas nečinnosti: po 5 minutách se na TV
+a místním displeji objeví upozornění, po celkem 10 minutách odejde CEC standby.
+Nový požadavek na obsah časovače zruší. Samotná nabídka ani čekací obrazovka
+se nepovažují za přehrávaný obsah. Automatika začíná návratem obsahu,
+nikoli pouhým spuštěním kiosku.
+
+DOBE používá běžné klávesové události: stejné namapované klávesy fyzické
+klávesnice mají také TV význam. Modifikované zkratky zůstávají nativní.
+Ovládání cizích externích oken tímto Qt routerem není podporováno.

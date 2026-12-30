@@ -41,6 +41,15 @@ class RouterTests(unittest.TestCase):
         self.addCleanup(self.window.close)
         self.addCleanup(self.router.stop)
 
+    def test_tv_route_leaves_local_focus_untouched(self):
+        editor=QLineEdit(self.window)
+        editor.setText('local'); editor.show(); editor.setFocus()
+        self.window.tv_remote_key=Mock(return_value=True)
+        self.assertTrue(self.event(Qt.Key.Key_Backspace,target=editor))
+        self.window.tv_remote_key.assert_called_once_with('home')
+        self.assertEqual(editor.text(),'local')
+        self.dispatch.assert_not_called()
+
     def event(self, key, kind=QEvent.Type.KeyPress, repeat=False, target=None, modifiers=Qt.KeyboardModifier.NoModifier):
         return self.router.eventFilter(target or self.window, QKeyEvent(kind, key, modifiers, '', repeat))
 
