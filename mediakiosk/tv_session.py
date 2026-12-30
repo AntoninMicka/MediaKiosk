@@ -34,9 +34,12 @@ class TvSession(QObject):
 
     def completed(self, action, output, success):
         if not self.pending:return
+        if action == 'power' and (not success or power_state(output) == 'unknown'):
+            self.status.emit('TV neodpovídá na stav; zkouším probuzení…')
+            self.cec.run(self.device, 'on'); return
         if not success:
             self.pending = False
-            self.status.emit('Přesun na TV selhal: '+output.splitlines()[0]); return
+            self.status.emit('Přesun na TV selhal: '+(output.splitlines() or ['CEC bez odpovědi'])[0]); return
         if action == 'power':
             state = power_state(output)
             if state == 'unknown':
@@ -47,7 +50,10 @@ class TvSession(QObject):
             address = physical_address(output)
             if not address or address in ('0.0.0.0', 'f.f.f.f'):
                 self.pending = False; self.status.emit('Nelze určit HDMI adresu kiosku.'); return
-            self.cec.run(self.device, 'source', address)
+            self.source_address = address
+            self.cec.run(self.device, 'input', address)
+        elif action == 'input':
+            self.cec.run(self.device, 'source', self.source_address)
         elif action == 'source':
             self.pending = False; self.ready.emit()
 

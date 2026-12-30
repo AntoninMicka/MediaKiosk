@@ -173,9 +173,12 @@ class MainWindow(QMainWindow):
                         QApplication.sendEvent(target,QKeyEvent(kind,key,Qt.KeyboardModifier.NoModifier))
                 finally:self.remote_input.tv_forwarding=False
         elif action=='back':
-            if isinstance(self.current,LiveTvPage):self.current.show_controls(False)
+            if isinstance(self.current,LiveTvPage):
+                if not self.current.remote_navigation('back'):self.current.show_controls(False)
             elif hasattr(self.current,'view'):self.current.view.back()
-        elif action=='context_menu':self.show_tv_menu()
+        elif action=='context_menu':
+            if isinstance(self.current,LiveTvPage):self.current.remote_navigation(action)
+            else:self.show_tv_menu()
         else:
             control=self.control_app; self.control_app=None
             try:self.remote_action(action)

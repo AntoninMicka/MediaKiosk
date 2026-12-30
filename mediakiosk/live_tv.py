@@ -481,6 +481,19 @@ class LiveTvPage(QWidget):
         self.programme_info = TvProgrammeInfo(self)
         layout.addWidget(self.programme_info, 0, 0, Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignLeft)
         self.programme_info.hide()
+        self.info_selection = ChannelSelection(self)
+        self.info_controls = LiveTvControls(self, self.info_selection)
+        layout.addWidget(self.info_controls, 0, 0)
+        self.info_controls.hide()
+        self.info_controls.mode_buttons[0].setText('EPG')
+        self.info_controls.setToolTip('≡: pořad / stanice / EPG · ↑↓: stanice · ←→: čas · OK: detail pořadu · Zpět: obraz')
+        self.info_mode = -1
+        self.info_controls.back_button.show()
+        self.info_controls.back_button.clicked.connect(self.close_info)
+        self.info_controls.backgroundTapped.connect(self.close_info)
+        self.info_selection.reloadRequested.connect(self.selection.reloadRequested.emit)
+        self.info_selection.playRequested.connect(self.confirm_info_channel)
+        self.info_selection.stopRequested.connect(self.selection.stopRequested.emit)
         self.video.installEventFilter(self)
         self.controls.backgroundTapped.connect(self.toggle_controls)
         self.controls.back_button.setVisible(True)
@@ -522,7 +535,7 @@ class LiveTvPage(QWidget):
             self.status_overlay.setVisible(visible)
             if visible:
                 self.status_overlay.raise_()
-                for overlay in (self.controls, self.programme_info, self.channel_overlay):
+                for overlay in (self.controls, self.programme_info, self.channel_overlay, self.info_controls):
                     overlay.raise_()
 
     def activate(self):
@@ -548,11 +561,39 @@ class LiveTvPage(QWidget):
             return True
         return super().eventFilter(watched, event)
 
+    def confirm_info_channel(self):
+        if self.info_selection.index < 0:return
+        id=self.info_selection.channels[self.info_selection.index]['id']
+        index=next((i for i,c in enumerate(self.selection.channels) if c['id']==id),-1)
+        if index>=0:self.selection.select(index)
+
+    def close_info(self):
+        self.info_controls.hide()
+        self.info_mode=-1
+        self.setFocus()
+
+    def show_info(self):
+        if self.info_controls.isHidden():
+            current=(self.selection.channels[self.selection.index]['id']
+                     if self.selection.index>=0 else None)
+            self.info_selection.set_channels(self.selection.channels,current)
+            self.info_selection.status=self.selection.status
+            self.info_mode=-1
+            self.show_controls(False)
+        self.info_mode=(self.info_mode+1)%3
+        page=(2,1,0)[self.info_mode]
+        self.info_controls.mode_buttons[page].setChecked(True)
+        self.info_controls.pages.setCurrentIndex(page)
+        self.info_controls.refresh()
+        self.info_controls.show(); self.info_controls.raise_()
+        self.setFocus()
+
     def toggle_controls(self):
         active = self.channel_overlay if self.external else self.controls
         self.show_controls(active.isHidden())
 
     def show_controls(self, visible):
+        self.close_info()
         self.controls.setVisible(bool(visible) and not self.external)
         self.channel_overlay.setVisible(bool(visible) and self.external)
         self.programme_info.setVisible(bool(visible) and self.external)
@@ -569,6 +610,25 @@ class LiveTvPage(QWidget):
         self.programme_info.setFixedWidth(max(1, self.width() - self.channel_overlay.width() - 24))
 
     def remote_navigation(self, action):
+        if action=='context_menu':
+            self.show_info(); return True
+        if action=='back' and not self.info_controls.isHidden():
+            self.close_info(); return True
+        if not self.info_controls.isHidden():
+            controls=self.info_controls
+            if action in ('up','down'):
+                self.info_selection.select(self.info_selection.index+(-1 if action=='up' else 1))
+            elif action in ('left','right'):
+                controls.timeline.offset+=(-1800 if action=='left' else 1800)
+                controls.timeline.update(); controls.timeline_header.update()
+            elif action=='activate' and controls.pages.currentIndex()==0:
+                channel=(self.info_selection.channels[self.info_selection.index]
+                         if self.info_selection.index>=0 else None)
+                when=controls.timeline.clock()+controls.timeline.offset
+                programme=next((p for p in (channel or {}).get('events',[])
+                                if p.get('start',float('inf'))<=when<p.get('stop',0)),None)
+                if programme:controls.show_event(channel,programme)
+            return action in ('up','down','left','right','activate')
         if not self.external:
             if action in ('up', 'down'):
                 self.show_controls(True)

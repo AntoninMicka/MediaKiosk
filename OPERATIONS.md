@@ -1512,3 +1512,15 @@ nikoli pouhým spuštěním kiosku.
 DOBE používá běžné klávesové události: stejné namapované klávesy fyzické
 klávesnice mají také TV význam. Modifikované zkratky zůstávají nativní.
 Ovládání cizích externích oken tímto Qt routerem není podporováno.
+
+Hamburger DOBE (≡ / F3) při živé TV postupně přepíná **detail pořadu →
+detail stanice → EPG** na velké obrazovce. Zpět zavře informační vrstvu;
+Home dál otevírá nabídku aplikací. Šipky nahoru/dolů prohlížejí stanice bez
+přeladění přehrávání, vlevo/vpravo posouvají čas EPG po půlhodinách. OK v EPG
+otevře detail pořadu vybrané stanice v prohlíženém čase. Tlačítko Přehrát
+stanici v této vrstvě záměrně přeladí. EPG obsahuje data dodaná backendem.
+
+Automatický přesun při chybějící odpovědi na počáteční dotaz na stav také
+zkusí probuzení. Po ověřeném probuzení zjistí adresu kiosku a odešle nejprve
+**Set Stream Path** (výběr HDMI), potom **Active Source** (HDMI kiosku).
+Tím odpovídá ruční sekvenci probuzení, ověření stavu a výběru vstupu.

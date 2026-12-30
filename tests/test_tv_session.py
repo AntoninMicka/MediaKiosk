@@ -28,16 +28,22 @@ class TvSessionTests(unittest.TestCase):
         s.completed('on','TV on',True)
         self.run.assert_called_with('/dev/cec0','inspect')
         s.completed('inspect','Physical Address : 2.0.0.0',True)
+        self.run.assert_called_with('/dev/cec0','input','2.0.0.0')
+        s.completed('input','ok',True)
         self.run.assert_called_with('/dev/cec0','source','2.0.0.0')
         self.assertFalse(self.ready)
         s.completed('source','ok',True)
         self.assertEqual(self.ready,[True])
 
-    def test_power_failure_keeps_content_local(self):
+    def test_power_failure_attempts_wakeup(self):
         self.session.request({'device':'/dev/cec0'})
         self.session.completed('power','failure',False)
         self.assertFalse(self.ready)
+        self.assertTrue(self.session.pending)
+        self.run.assert_called_with('/dev/cec0','on')
+        self.session.completed('on','wake failed',False)
         self.assertFalse(self.session.pending)
+        self.assertFalse(self.ready)
 
     def test_idle_deadlines_cancel_on_content_request(self):
         s=self.session

@@ -29,6 +29,27 @@ class QTest:
 
 @unittest.skipUnless(QT, 'Qt unavailable')
 class LiveTvTests(unittest.TestCase):
+    def test_hamburger_cycles_details_and_epg_without_retuning(self):
+        page=LiveTvPage({'id':'tv'})
+        self.addCleanup(page.close)
+        page.selection.set_channels([{'id':'one','name':'One'}, {'id':'two','name':'Two'}])
+        requested=Mock();page.selection.channelRequested.connect(requested)
+        page.remote_navigation('context_menu')
+        self.assertFalse(page.info_controls.isHidden())
+        self.assertEqual(page.info_controls.pages.currentIndex(),2)
+        page.remote_navigation('context_menu')
+        self.assertEqual(page.info_controls.pages.currentIndex(),1)
+        page.remote_navigation('context_menu')
+        self.assertEqual(page.info_controls.pages.currentIndex(),0)
+        page.remote_navigation('down')
+        self.assertEqual(page.info_selection.index,1)
+        self.assertEqual(page.selection.index,0)
+        requested.assert_not_called()
+        page.remote_navigation('right')
+        self.assertEqual(page.info_controls.timeline.offset,1800)
+        page.remote_navigation('back')
+        self.assertTrue(page.info_controls.isHidden())
+
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
