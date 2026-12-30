@@ -17,7 +17,7 @@ RULE='/etc/udev/rules.d/72-mediakiosk-display-power.rules'
 
 
 def rules(name):
-    if name in ('.','..') or not re.fullmatch(r'[a-zA-Z0-9_.:-]+',name):raise ValueError('Neplatný název podsvitu.')
+    if name in ('.','..') or not re.fullmatch(r'[a-zA-Z0-9_.:@-]+',name):raise ValueError(f'Neplatný název podsvitu: {name!r}. Pošli výstup ls -1 /sys/class/backlight/.')
     return ('# MediaKiosk managed DSI backlight and dedicated Pi power key\n'
             f'SUBSYSTEM=="backlight", KERNEL=="{name}", RUN+="/bin/chgrp {GROUP} /sys%p/bl_power", RUN+="/bin/chmod 0664 /sys%p/bl_power"\n'
             f'SUBSYSTEM=="input", KERNEL=="event*", ATTRS{{name}}=="pwr_button", GROUP="{GROUP}", MODE="0660"\n')

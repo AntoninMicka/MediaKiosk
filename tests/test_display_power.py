@@ -91,11 +91,26 @@ class DisplayPowerTests(unittest.TestCase):
             with self.assertRaises(ValueError):validate_settings({'backlight':path})
         with self.assertRaises(ValueError):validate_settings({'idleSeconds':True})
         with self.assertRaises(ValueError):validate_settings({'powerButton':True})
-        with self.assertRaises(ValueError):setup.rules('panel", RUN+="bad')
+        with self.assertRaisesRegex(ValueError,'Neplatný název podsvitu:'):setup.rules('panel", RUN+="bad')
         content=setup.rules('11-0045')
         self.assertIn('ATTRS{name}=="pwr_button"',content)
         self.assertNotIn('event0',content)
         self.assertNotIn('logind',content)
+
+    def test_panel_unit_address_is_valid_in_rules_and_saved_config(self):
+        name='panel_backlight@1'
+        content=setup.rules(name)
+        self.assertIn('KERNEL=="panel_backlight@1"',content)
+        config={'backlight':'/sys/class/backlight/'+name+'/bl_power','powerButton':True}
+        validate_settings(config)
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d)/'config.json'
+            cfg=load(path);cfg['display']['power']=config
+            save(cfg,path)
+            self.assertEqual(load(path)['display']['power']['backlight'],config['backlight'])
+        for invalid in ['panel@1/other','panel@1*','panel@1"','panel@1\\bad']:
+            with self.assertRaises(ValueError):setup.rules(invalid)
+            with self.assertRaises(ValueError):validate_settings({'backlight':'/sys/class/backlight/'+invalid+'/bl_power'})
 
     def test_repeated_setup_preserves_instance_and_replaces_same_rule(self):
         with tempfile.TemporaryDirectory() as d:

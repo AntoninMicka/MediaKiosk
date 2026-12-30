@@ -1,7 +1,7 @@
 """Display power configuration validation, independent of Qt."""
 import re
 
-BACKLIGHT = r'/sys/class/backlight/[a-zA-Z0-9_.:-]+/bl_power'
+BACKLIGHT = r'/sys/class/backlight/[a-zA-Z0-9_.:@-]+/bl_power'
 
 
 def validate_settings(config):
