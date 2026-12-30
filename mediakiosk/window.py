@@ -73,7 +73,7 @@ class MainWindow(QMainWindow):
         self.tv_menu.itemActivated.connect(lambda item:self.activate_tv_app())
         self.tv_session=TvSession(self)
         self.tv_session.ready.connect(self.move_to_tv)
-        self.tv_session.status.connect(lambda text:self.statusBar().showMessage(text))
+        self.tv_session.status.connect(self.show_tv_status)
         self.tv_session.warning.connect(self.tv_idle_warning)
         # Right column (master volume) remains native and permanently visible.
         vp=QWidget(); vp.setFixedWidth(80); vl=QVBoxLayout(vp); vl.setContentsMargins(4,6,4,6)
@@ -115,6 +115,10 @@ class MainWindow(QMainWindow):
         self.remote_input=RemoteInputRouter(self,self.remote_action,cfg.get("remoteInput",{}),self.remote_navigation)
         self.cec_input=CecInput(cfg.get("cec",{}),self)
         self.cec_input.key.connect(self.remote_input.inject)
+    def show_tv_status(self, text):
+        self.statusBar().show()
+        self.statusBar().showMessage(text)
+
     def tv_idle_warning(self, visible):
         self.idle_tv.message = ('TV se za 5 minut uspí. Vyber aplikaci ovladačem.'
                                 if visible else 'Připraveno k přehrávání')

@@ -50,7 +50,7 @@ class CecController(QObject):
     completed = Signal(str, str, bool)
     def __init__(self,parent=None,receive_keys=False):
         super().__init__(parent); self.receive_keys=receive_keys; self.running = False; self.timed_out = False; self.stopped = False
-        self.waking = False; self.wake_log = ''
+        self.waking = False; self.wake_log = ''; self.wake_checks = 0
         self.wake_timer = QTimer(self); self.wake_timer.setSingleShot(True); self.wake_timer.setInterval(4000)
         self.wake_timer.timeout.connect(self.check_wakeup)
         self.process = QProcess(self); self.process.finished.connect(self.finished)
@@ -65,6 +65,7 @@ class CecController(QObject):
         except ValueError as exc:self.result.emit(str(exc)); return
         self.device = device
         self.action = action
+        if action == 'on':self.wake_checks = 0
         self.running = True; self.timed_out = False; self.busy.emit(True)
         self.process.start('cec-ctl',arguments); self.timer.start()
     def expire(self):
@@ -73,6 +74,7 @@ class CecController(QObject):
         if self.stopped:return
         self.timed_out = False
         self.action = 'wake-check'
+        self.wake_checks += 1
         self.process.start('cec-ctl',cec_arguments(self.device,'power')); self.timer.start()
     def finished(self,code,status):
         self.timer.stop()
@@ -89,6 +91,13 @@ class CecController(QObject):
             self.result.emit('Probouzení odesláno; za 4 s ověřím stav TV.\n'+message)
             self.wake_timer.start()
             return
+        if self.action=='wake-check' and not self.stopped:
+            state=power_state(out) if success else 'unknown'
+            if state!='on' and self.wake_checks<3:
+                self.wake_log+='\nOvěření '+str(self.wake_checks)+':\n'+message
+                self.result.emit('Čekám na zapnutí TV; znovu ověřím stav za 4 s.\n'+message)
+                self.wake_timer.start()
+                return
         self.running = False; self.busy.emit(False)
         if self.action=='power' and success:self.power.emit(power_state(out))
         if self.action=='wake-check':

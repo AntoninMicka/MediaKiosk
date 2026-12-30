@@ -1,4 +1,5 @@
 """Sequenced TV handoff and inactivity power management."""
+import logging
 from PySide6.QtCore import QObject, QTimer, Signal
 from .cec import CecController, power_state
 from .tv_remote import physical_address
@@ -26,6 +27,7 @@ class TvSession(QObject):
             self.status.emit('TV právě dokončuje CEC příkaz; zkus přesun znovu.'); return
         self.cancel_idle()
         self.device = config.get('device', '')
+        self.cec.receive_keys = config.get('receiveKeys', False)
         if not self.device:
             self.ready.emit(); return
         self.pending = True
@@ -34,12 +36,13 @@ class TvSession(QObject):
 
     def completed(self, action, output, success):
         if not self.pending:return
+        logging.getLogger(__name__).info('TV přesun: krok=%s, úspěch=%s\n%s', action, success, output)
         if action == 'power' and (not success or power_state(output) == 'unknown'):
             self.status.emit('TV neodpovídá na stav; zkouším probuzení…')
             self.cec.run(self.device, 'on'); return
         if not success:
             self.pending = False
-            self.status.emit('Přesun na TV selhal: '+(output.splitlines() or ['CEC bez odpovědi'])[0]); return
+            self.status.emit('Přesun na TV selhal ('+action+'): '+(output.splitlines() or ['CEC bez odpovědi'])[0]); return
         if action == 'power':
             state = power_state(output)
             if state == 'unknown':

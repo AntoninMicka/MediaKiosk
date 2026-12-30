@@ -172,6 +172,17 @@ class CecQtRoutingTests(unittest.TestCase):
         self.router.inject('home');self.assertEqual(self.editor.text(),'abc')
         self.router.inject('stop');self.assertEqual(self.actions,['play_pause'])
 
+    def test_cec_uses_tv_commands_even_when_local_editor_has_focus(self):
+        tv_actions=[]
+        self.window.tv_remote_key=tv_actions.append
+        self.editor.setText('abc');self.editor.setFocus();self.editor.setCursorPosition(2)
+        self.assertTrue(self.router.inject('left'))
+        self.assertEqual(tv_actions,['left'])
+        self.assertEqual(self.editor.cursorPosition(),2)
+        self.assertTrue(self.router.inject('home'))
+        self.assertEqual(tv_actions,['left','home'])
+        self.assertEqual(self.actions,[])
+
     def test_nested_modal_loop_does_not_override_keyboard_or_other_cec_keys(self):
         result=[]
         def open_dialog():

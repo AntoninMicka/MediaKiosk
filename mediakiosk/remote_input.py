@@ -57,10 +57,10 @@ class RemoteInputRouter(QObject):
         self.held.clear()
 
     def inject(self, action, repeat=False):
-        """CEC uses the same context checks, including native editor/dialog keys.
+        """Route CEC to TV commands; preserve native keys inside owned dialogs.
 
-        Injection is limited to this application's foreground widgets. Each CEC
-        event is a complete press/release pair; a lost release cannot stick a key.
+        Generic owners without a TV router receive complete press/release pairs.
+        Only foreground windows owned by this application accept CEC actions.
         """
         keys={'up':'Up','down':'Down','left':'Left','right':'Right','activate':'Return',
               'home':'Home','back':'Escape','context_menu':'Menu','play_pause':'F1','stop':'F2',
@@ -76,6 +76,15 @@ class RemoteInputRouter(QObject):
                 widget=widget.parentWidget()
             return False
         if not owned(active):return False
+        # TV CEC keys use the same TV-only commands as DOBE. Routing through
+        # local Qt focus made arrows depend on which app was currently visible.
+        tv_dispatch=getattr(self.owner,'tv_remote_key',None)
+        if tv_dispatch and not (QApplication.activeModalWidget() or QApplication.activePopupWidget()):
+            if repeat and action not in ('up','down','left','right','volume_up','volume_down','channel_up','channel_down'):
+                return True
+            self.last_action=action
+            tv_dispatch(action)
+            return True
         target=QApplication.focusWidget() or active
         # A foreign widget cannot receive a synthetic event through stale focus.
         if not owned(target):return False

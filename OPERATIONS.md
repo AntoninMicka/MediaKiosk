@@ -1524,3 +1524,18 @@ Automatický přesun při chybějící odpovědi na počáteční dotaz na stav 
 zkusí probuzení. Po ověřeném probuzení zjistí adresu kiosku a odešle nejprve
 **Set Stream Path** (výběr HDMI), potom **Active Source** (HDMI kiosku).
 Tím odpovídá ruční sekvenci probuzení, ověření stavu a výběru vstupu.
+
+CEC tlačítka používají stejnou TV nabídku a směrování jako DOBE, nezávisle
+na lokálním fokusu a vybrané aplikaci. V modálních dialozích zůstávají nativní
+klávesy. Samotná TV ale musí tlačítka na CEC sběrnici předávat; některé TV je
+posílají až vybranému HDMI / aktivnímu přehrávači. Start kiosku záměrně nemění
+TV vstup. Příjem tedy není důkazem aktivního zdroje ani úspěšného probuzení.
+
+Automatické probuzení zachovává `cec.receiveKeys`, aby příkaz Playback
+nezapínal zpět průchod duplicitních kláves do jádra. Ověření zapnutí se při
+standby nebo neznámé odpovědi opakuje nejvýše třikrát, s odstupem 4 sekund
+mezi dotazy (každý dotaz má vlastní omezený čas). Chyba přesunu uvádí krok
+CEC a stavová lišta se znovu zobrazí i po předchozím úspěšném přesunu.
+Podrobné výsledky kroků hledej pod `mediakiosk.tv_session` v `session.log`
+(spravovaná instance `state/mediakiosk/session.log`, běžná instalace
+`~/.local/state/mediakiosk/session.log`; přímé `main.py` v terminálu).
