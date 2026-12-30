@@ -3,6 +3,7 @@ from PySide6.QtCore import QUrl, Qt
 from PySide6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QPushButton,QLineEdit,QLabel,QDialog
 from PySide6.QtWebEngineCore import QWebEnginePage,QWebEngineProfile,QWebEngineSettings
 from PySide6.QtWebEngineWidgets import QWebEngineView
+from .splash import LogoApplication
 from .live_tv import LiveTvPage
 from .smart_home import SmartHomeApplication
 from .smart_home_embedded import SmartHomeDashboard
@@ -80,7 +81,8 @@ class ApplicationManager:
     def get(self,id):
         if id not in self.widgets:
             spec=self.specs[id]
-            self.widgets[id]=(SmartHomeDashboard(spec,self.parking) if spec['type']=='embedded' else
+            self.widgets[id]=(LogoApplication(spec,self.parking) if spec['type']=='logo' else
+                SmartHomeDashboard(spec,self.parking) if spec['type']=='embedded' else
                 SmartHomeApplication(spec,self.parking) if spec.get('integration')=='smart-home' else
                 LiveTvPage(spec,self.parking) if spec['type']=='livetv' else
                 ExternalApplication(spec,self.parking) if spec['type']=='external' else Browser(spec,self.profile,self.parking))

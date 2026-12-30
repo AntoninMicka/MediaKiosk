@@ -25,6 +25,24 @@ class SplashTests(unittest.TestCase):
             painter.end()
             self.assertNotEqual(image.pixelColor(0,0),image.pixelColor(width-1,height-1))
 
+    def test_logo_renders_without_any_text_and_uses_native_app_surface(self):
+        from mediakiosk.browser import ApplicationManager
+        from mediakiosk.splash import LogoApplication
+        from PySide6.QtWidgets import QWidget
+        painter=Mock()
+        paint_splash(painter,QRectF(0,0,1024,600),'',logo_only=True)
+        painter.drawText.assert_not_called()
+        painter.drawEllipse.assert_called_once()
+        parking=QWidget()
+        manager=ApplicationManager.__new__(ApplicationManager)
+        manager.parking=parking;manager.widgets={};manager.specs={'logo':{'id':'logo','type':'logo'}}
+        logo=manager.get('logo')
+        self.assertIsInstance(logo,LogoApplication)
+        logo.set_external(True)
+        self.assertTrue(logo.property('external'))
+        self.assertIs(manager.get('logo'),logo)
+        manager.shutdown();parking.close()
+
     def test_idle_hidden_when_playing_on_tv_or_without_second_display(self):
         from mediakiosk.window import MainWindow
         for external,screen in ((True,object()),(False,None)):

@@ -92,6 +92,32 @@ class ControlOverlayTests(unittest.TestCase):
         window.select(id);window.external=True;window.place_content();window.tv.show();window.check_buttons()
         return window.current
 
+    def test_logo_can_run_on_touch_without_replacing_tv_application(self):
+        window=self.make_window();video=self.on_tv(window)
+        logo_id=next(id for id,spec in window.apps.specs.items() if spec['type']=='logo')
+        self.assertTrue(window.apps.specs[logo_id]['allowExternalDisplay'])
+        window.select(logo_id)
+        self.assertIs(window.current,video)
+        self.assertEqual(window.control_id,logo_id)
+        self.assertTrue(window.external)
+
+    def test_focus_returns_from_touch_to_tv_including_local_overlay(self):
+        window=self.make_window();video=self.on_tv(window)
+        window.select('dashboard')
+        window.activateWindow();window.control_app.view.setFocus();self.app.processEvents()
+        window.maintain_tv_focus();self.app.processEvents()
+        self.assertIs(QApplication.activeWindow(),window.tv)
+        self.assertIs(QApplication.focusWidget(),video.view)
+
+    def test_focus_guard_leaves_dialogs_and_local_only_mode_alone(self):
+        window=self.make_window()
+        with patch.object(window.tv,'activateWindow') as activate:
+            window.maintain_tv_focus();activate.assert_not_called()
+        self.on_tv(window)
+        for kind in ('activeModalWidget','activePopupWidget'):
+            with patch('mediakiosk.window.QApplication.'+kind,return_value=object()),patch.object(window.tv,'activateWindow') as activate:
+                window.maintain_tv_focus();activate.assert_not_called()
+
     def test_dashboard_only_replaces_remote_and_return_preserves_both_instances(self):
         window=self.make_window();video=self.on_tv(window)
         placements=list(video.placements)

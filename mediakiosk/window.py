@@ -14,7 +14,7 @@ from .tv_session import TvSession
 from .cec import CecController
 from .cec_input import CecInput
 from .displays import drm_connectors, output_loss_reason, connector_name
-from .splash import SplashSurface
+from .splash import SplashSurface, LogoApplication
 from .touch import TouchMapper, TOUCH_DISPLAY_2_OUTPUT
 from .input import InputManager
 from .smart_home_embedded import SmartHomeDashboard
@@ -270,7 +270,7 @@ class MainWindow(QMainWindow):
         target=self.current
         if isinstance(target,LiveTvPage):
             target.media_command(code); return
-        if isinstance(target,SmartHomeDashboard):return
+        if isinstance(target,(SmartHomeDashboard,LogoApplication)):return
         if isinstance(target,ExternalApplication):
             self.input.key(code,True); self.input.key(code,False)
         else:
@@ -281,7 +281,7 @@ class MainWindow(QMainWindow):
         if not self.external or self.current is None or getattr(self,'control_app',None) is not None:return None
         return self.current.target if isinstance(self.current,ExternalApplication) else int(self.tv.winId())
     def pointer_target(self):
-        if isinstance(self.current,(ExternalApplication,LiveTvPage)):return False
+        if isinstance(self.current,(ExternalApplication,LiveTvPage,LogoApplication)):return False
         if not self.focus_target():return False
         target=self.target_id()
         geometry=command('xdotool','getwindowgeometry','--shell',str(target))
@@ -304,7 +304,7 @@ class MainWindow(QMainWindow):
         except (AttributeError,KeyError,ValueError):return False
     def move_remote_pointer(self,dx,dy):
         if getattr(self,'control_app',None) is not None:return False
-        if isinstance(self.current,(ExternalApplication,LiveTvPage)):return False
+        if isinstance(self.current,(ExternalApplication,LiveTvPage,LogoApplication)):return False
         if self.pointer_bounds is None or self.pointer_position is None:return False
         gx,gy,width,height=self.pointer_bounds; x,y=self.pointer_position
         position=(max(gx,min(gx+width-1,x+dx)),max(gy,min(gy+height-1,y+dy)))
@@ -312,7 +312,30 @@ class MainWindow(QMainWindow):
         self.pointer_position=position
         self.virtual_pointer.display_at(position,self.pointer_bounds)
         return True
+    def maintain_tv_focus(self):
+        if self.shutting or not self.external or self.current is None:return
+        if QApplication.activeModalWidget() or QApplication.activePopupWidget():return
+        if isinstance(self.current,ExternalApplication):
+            target=self.current.target
+            if not target or self.current.visible_windows()!={target}:return
+            if QApplication.platformName()=='xcb' and focused_window()!=str(target):
+                # Reuse the existing placement and process ownership checks.
+                control=self.control_app; self.control_app=None
+                try:self.focus_target()
+                finally:self.control_app=control
+            return
+        if not self.tv.isVisible():return
+        target=self.tv_menu if self.tv_menu.isVisible() else getattr(self.current,'view',self.current)
+        if QApplication.activeWindow() is not self.tv:
+            self.tv.activateWindow()
+        focus=QApplication.focusWidget()
+        if focus is None or (focus is not target and not target.isAncestorOf(focus)):
+            target.setFocus(Qt.FocusReason.OtherFocusReason)
+        if QApplication.platformName()=='xcb':
+            window=int(self.tv.winId())
+            if focused_window()!=str(window):focus_window(window)
     def check_input_focus(self):
+        self.maintain_tv_focus()
         if isinstance(self.current,SmartHomeDashboard):return
         if not self.input.pressed:return
         active=focused_window()
@@ -320,7 +343,7 @@ class MainWindow(QMainWindow):
     def focus_target(self):
         if not self.external or self.current is None or self.shutting or self.control_app is not None:return False
         target=self.target_id()
-        if isinstance(self.current,LiveTvPage):return False
+        if isinstance(self.current,(LiveTvPage,LogoApplication)):return False
         if not isinstance(self.current,ExternalApplication):self.current.view.setFocus()
         if isinstance(self.current,ExternalApplication):
             windows=self.current.visible_windows()
@@ -362,6 +385,10 @@ class MainWindow(QMainWindow):
         if self.current:
             self.apps.park(self.current,retain=True); self.current=None
         specs=list(self.cfg['applications'])
+        logo_id='logo'
+        while any(a['id']==logo_id for a in specs):logo_id+='_'
+        specs.append({'id':logo_id,'name':'Logo','icon':'◉','type':'logo',
+                      'enabled':True,'keepAlive':True,'allowExternalDisplay':True,'canOverlayRemote':True})
         if self.cfg.get('liveTV',{}).get('enabled',False):
             tv_id='live-tv'
             while any(a['id']==tv_id for a in specs):tv_id+='_'
@@ -447,7 +474,7 @@ class MainWindow(QMainWindow):
             self.local_layout.addWidget(self.current,1); self.current.set_external(False); self.content.setCurrentWidget(self.local_page)
         self.current.show()
         if isinstance(self.current,LiveTvPage):self.current.setFocus()
-        if self.external and not isinstance(self.current,(ExternalApplication,LiveTvPage)):self.current.view.setFocus()
+        if self.external and not isinstance(self.current,ExternalApplication):getattr(self.current,'view',self.current).setFocus()
     def local_screen(self):
         screens=QApplication.screens(); name=self.cfg['display'].get('local','')
         if name:return next((s for s in screens if s.name()==name), None)
@@ -509,7 +536,7 @@ class MainWindow(QMainWindow):
         self.output_identity=(s.manufacturer(),s.model(),s.serialNumber())
         self.tv.winId(); self.tv.windowHandle().setScreen(s); self.tv.move(s.geometry().topLeft())
         self.tv.setGeometry(s.geometry())
-        self.external=True; self.place_content(); self.tv.showFullScreen(); self.update_switch()
+        self.external=True; self.place_content(); self.tv.showFullScreen(); self.update_switch(); self.maintain_tv_focus()
         QTimer.singleShot(500,self.check_placement)
     def check_placement(self):
         if self.external and self.tv.screen()==self.screen():
@@ -538,6 +565,7 @@ class MainWindow(QMainWindow):
         if self.idle_tv.isVisible() and (self.external or self.idle_tv.screen()==self.screen()):
             self.idle_tv.hide()
     def update_switch(self):
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating,self.external)
         self.check_buttons()
         if self.external:self.presentation.start()
         else:

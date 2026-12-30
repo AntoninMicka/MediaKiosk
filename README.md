@@ -192,6 +192,13 @@ Použité mechanismy: [PulseAudio PULSE_SINK](https://www.freedesktop.org/projec
 
 ## Dva displeje
 
+Vestavěná aplikace **Logo** zobrazuje pouze logo bez textu. Je dostupná pro oba
+displeje; na Touch displeji ji lze vybrat i během přehrávání jiné aplikace na TV.
+Při přesunu aplikace na TV kiosk průběžně vrací focus na velkou obrazovku,
+včetně situace, kdy na Touch displeji běží Logo nebo Smart Home. Otevřené
+nabídky a dialogy mají přednost; po jejich zavření se focus vrátí na TV.
+Bez TV zůstává běžné ovládání lokální aplikace.
+
 Nastavení → Displeje: vyber malý dotykový displej a TV podle jména výstupu. Při zrcadlení na Pi vyber profil **RPi Touch Display 2 + HDMI vedle sebe** a restartuj kiosek/grafickou relaci; vlastní start nastaví rozšířenou plochu ještě před inicializací Qt. Profil lze také uložit a použít přes akci `system-setup -- --display-layout` vybrané instance. Nativní DSI režim se ověřuje z `xrandr`; na současném Pi je to 1200×1920, po rotaci `left` plocha 1920×1200. Volba ovládacího displeje se použije při příštím spuštění; externí výstup při příštím ručním přesunu. Automatický výběr používá primární a jiný dostupný výstup. Při jediném výstupu je TV tlačítko neaktivní.
 
 **Samostatné uspávání DSI a PWR na Pi 5:** po aktualizaci instance spusť
